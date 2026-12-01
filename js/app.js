@@ -3002,8 +3002,22 @@
     }
   }
 
+  // a project with nothing written in it yet
+  function isEmptyProject(p) {
+    if (p.catalog.length) return false;
+    return p.documents.every((d) => (d.kind === 'script' ? !d.elements.some((e) => String(e.text || '').trim())
+      : d.kind === 'note' ? !String(d.text || '').trim()
+        : !(SD.KINDS[d.kind] && SD.KINDS[d.kind].hasContent && SD.KINDS[d.kind].hasContent(d))));
+  }
+  // GitHub has exactly this version
+  function safeOnGitHub() {
+    const f = state.project.sync && state.project.sync.folder;
+    const r = f && SD.sync.creds() ? SD.sync.record(f) : null;
+    return !!r && r.modified === state.project.modified;
+  }
   async function confirmDiscard(what) {
-    if (!state.dirty) return true;
+    syncEditor();
+    if (!state.dirty || isEmptyProject(state.project) || safeOnGitHub()) return true;
     const v = await modal({
       title: 'Save changes first?',
       body: `“${state.project.title}” has changes that aren't saved to a project file. ${what}`,
@@ -5056,6 +5070,7 @@
     c('Sync', 'Push to GitHub', () => syncPush());
     c('Sync', 'Get the latest from GitHub', () => syncPull());
     c('Sync', 'Open a project from GitHub…', () => openFromGitHub());
+    c('File', 'Open a project from GitHub…', () => openFromGitHub());
     c('Sync', 'GitHub sync settings…', () => connectGitHub());
     c('File', 'Download PDF (exact pages)…', () => exportPDF(), '');
     c('File', 'Print / Save as PDF…', () => printScript(), 'Ctrl+P');
@@ -6140,15 +6155,18 @@
 
   function syncMenu(anchor) {
     const c = SD.sync.creds();
-    if (!c) { connectGitHub(); return; }
+    if (!c) { connectGitHub().then((ok) => { if (ok && (isEmptyProject(state.project) || !syncFolder())) openFromGitHub(); }); return; }
     const folder = syncFolder();
+    const empty = isEmptyProject(state.project);
     popupMenu(anchor, [
-      { label: '⬆  Push to GitHub' + (folder ? '' : '…'), run: () => syncPush() },
-      { label: '⬇  Get the latest from GitHub', run: () => syncPull(), disabled: !folder },
+      empty ? { label: '📂  Open a project from GitHub…', run: () => openFromGitHub() } : null,
+      empty ? '-' : null,
+      { label: '⬆  Push ' + (folder ? 'to GitHub' : 'this project to GitHub…'), run: () => syncPush() },
+      folder ? { label: '⬇  Get the latest from GitHub', run: () => syncPull() } : null,
       '-',
-      { label: 'Open a project from GitHub…', run: () => openFromGitHub() },
+      empty ? null : { label: 'Open a project from GitHub…', run: () => openFromGitHub() },
       { label: 'Sync settings…', run: () => connectGitHub() },
-    ].filter((x) => x === '-' || !x.disabled));
+    ].filter(Boolean));
   }
 
   async function connectGitHub() {
@@ -6156,7 +6174,7 @@
     const repo = h('input', { class: 'input', value: c.repo || '', placeholder: 'your-name/my-scripts', autocomplete: 'off', spellcheck: false });
     const branch = h('input', { class: 'input', value: c.branch || 'main', autocomplete: 'off', spellcheck: false });
     const token = h('input', { class: 'input', type: 'password', value: c.token || '', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: false });
-    const folder = h('input', { class: 'input', value: syncFolder() || SD.sync.slug(state.project.title), autocomplete: 'off', spellcheck: false });
+    const folder = h('input', { class: 'input', value: syncFolder() || '', placeholder: isEmptyProject(state.project) ? 'set when you push a project' : SD.sync.slug(state.project.title), autocomplete: 'off', spellcheck: false });
     const msg = h('p', { class: 'small sync-msg' });
     const test = async () => {
       msg.textContent = 'Checking…'; msg.className = 'small sync-msg';
@@ -6178,6 +6196,7 @@
       h('label', { class: 'lbl' }, 'Repository (owner/name)'), repo,
       h('div', { class: 'sync-row' }, h('div', {}, h('label', { class: 'lbl' }, 'Branch'), branch), h('div', {}, h('label', { class: 'lbl' }, 'Folder for this project'), folder)),
       h('label', { class: 'lbl' }, 'Token'), token,
+      h('p', { class: 'muted small' }, 'Only want to open your projects on this device? Fill in the repository and token and press Save — nothing is pushed until you choose Push.'),
       h('p', { class: 'muted small' }, 'The token is kept only in this browser on this device. It is sent only to api.github.com, never to anyone else, and it is not saved in the project.'),
       h('div', { class: 'row-gap' }, h('button', { class: 'btn small', onclick: test }, 'Test connection')),
       msg);
@@ -6187,8 +6206,8 @@
     const r = repo.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/$/, '');
     if (!/^[\w.-]+\/[\w.-]+$/.test(r) || !token.value.trim()) { toast('Fill in the repository (owner/name) and a token.'); return false; }
     SD.sync.setCreds({ repo: r, branch: branch.value.trim() || 'main', token: token.value.trim() });
-    const f = SD.sync.slug(folder.value);
-    if (f !== syncFolder()) { state.project.sync = { folder: f }; autosave(); }
+    const f = folder.value.trim() ? SD.sync.slug(folder.value) : null;
+    if (f && f !== syncFolder()) { state.project.sync = { folder: f }; autosave(); }
     renderSyncState();
     toast('Connected to ' + r + '.');
     return true;
@@ -6211,7 +6230,17 @@
 
   async function syncPush(force) {
     if (!SD.sync.creds() && !(await connectGitHub())) return;
-    if (!syncFolder()) { state.project.sync = { folder: SD.sync.slug(state.project.title) }; autosave(); }
+    if (!force && isEmptyProject(state.project)) {
+      const v = await modal({ title: 'This project is empty', body: 'There is nothing in it to push yet. Did you mean to open one of your projects from GitHub?', buttons: [{ label: 'Cancel', value: null }, { label: 'Push it anyway', value: 'push' }, { label: 'Open from GitHub…', value: 'open', primary: true }] });
+      if (v === 'open') return openFromGitHub();
+      if (v !== 'push') return;
+    }
+    if (!syncFolder()) {
+      const name = await promptText('Folder name on GitHub for “' + state.project.title + '”', SD.sync.slug(state.project.title));
+      if (!name || !name.trim()) return;
+      state.project.sync = { folder: SD.sync.slug(name) };
+      autosave();
+    }
     syncEditor();
     const folder = syncFolder();
     const res = await withSync('Pushing', () => SD.sync.push(state.project, folder, { force }));
