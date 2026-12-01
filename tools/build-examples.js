@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 global.window = {};
 global.document = { addEventListener() {} };
 if (typeof navigator === 'undefined') global.navigator = { language: 'en' };
-for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap']) {
+for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph']) {
   new Function(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'))();
 }
 const SD = window.SD;
@@ -369,7 +369,9 @@ T: FADE OUT.
   lm.scheduleId = sch.id;
   lm.base = { lat: 55.0612, lng: 10.6098, label: 'Base: quay car park' };
 
-  p.documents.push(sl, tl, rel, sb, sk, bb, mb, sch, lm, bg, n3, n1, n2);
+  const n4 = note('The bridge and the ferry', '<h2>What the story is about</h2><p>[[ELSA]] has spent her life on the [[FERRY]]; her son [[TOMAS]] built the thing that ends it. Neither is wrong.</p><p>The [[Dented thermos]] is how Elsa says sorry without saying it — she pours the last cup for Tomas.</p><p>Open question: does [[NOOR]] ever see Elsa again? Maybe a postcard, kept in the [[Harbour office]].</p><p>See also [[Ideas & research]].</p>', [elsa.id, tomas.id]);
+  const gr = SD.KINDS.graph.create(p, 'Connections');
+  p.documents.push(sl, tl, rel, gr, sb, sk, bb, mb, sch, lm, bg, n3, n4, n1, n2);
   p.writingLog = {};
   save('the-last-ferry.scriptdesk', p);
 }

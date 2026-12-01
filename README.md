@@ -76,6 +76,8 @@ A scriptwriting tool in the spirit of the old Celtx desktop app. It runs in the 
   - Drag scenes onto shoot days, or let **Auto-schedule** group them by location and day/night with a page limit per day.
   - It also has a calendar with shoot days and events, a one-line schedule, printable call sheets (cast with costumes, extras, stunts and effects, continuity, and the crew booked that day), warnings on a day (an actor who is unavailable, a stunt without rehearsal, a missing armourer or welfare officer), *mark as shot*, and an `.ics` download for calendar apps.
 - **Notes** with formatting: headings, bold, italic, lists, quotes, code. **Markdown** works too: type `# `, `- `, `1. `, `> `, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` or `[link](https://…)` and it formats as you type. Pasted Markdown arrives formatted, *M↓ Markdown* switches the note to its Markdown source, and you can download notes as `.md` or open `.md` files as notes. A note can be linked to characters or locations. Their catalog page then lists the note, and **+ New note about…** files a new one in a folder such as “Character notes”.
+- **[[Links]]** like in Obsidian: type `[[` in a note to link to a character, place, prop, script or another note (`[[Elsa]]`, `[[The ferry|her boat]]`). Ctrl+click a link to open it; a link to something that doesn't exist yet offers to create it as a note or catalog item. Notes and catalog pages show what links to them. `[[links]]` also work in catalog descriptions and fields and in scene synopses.
+- **Connections graph** (🧠): everything in the project as dots — characters, places, props, notes, scripts — with lines for catalog links, what notes are about, `[[links]]`, who appears in the scripts, characters who share scenes, and relationship maps. Drag, zoom, hover to light up the neighbours, click for the list of links, double-click to open. Filters for each kind of dot and line, a *local graph* (only what is 1–3 steps from the selected dot), and *🧠 Graph* on every catalog page.
 - **Budget:** what the production would cost. Prices live in the Master Catalog (every actor, crew member, location, prop… has a Budget section with a price per shoot day, per week, one-off or per item). The budget multiplies them by the days each is needed: from the production schedule, or estimated from the script's pages. Add your own lines (catering, insurance, editing…), plus contingency and tax. It shows totals per group, per shoot day and per page, and exports to CSV or print.
 - **Submission package** (Export, Home, or Ctrl+K): one page to prepare everything an agent, producer, contest or fund asks for. You fill in or check the logline, genre, comparable titles, a short synopsis, a longer synopsis (drafted from your scene synopses), the main characters, a short bio and a query letter. The letter is written from those fields and stays editable. Each part has a preview and a "before you send" checklist, and *Download package* makes one ZIP with the full script, sample pages, one-sheet, synopsis, character bios and query letter as PDFs. It's all saved in the project.
 - **Review copy:** Export → *Review copy* makes one HTML file to send to a reader. They open it in any browser, select words, comment, and download a small comments file. Drop that file onto Scriptdesk and their comments appear in the script with their name.
@@ -92,6 +94,7 @@ A scriptwriting tool in the spirit of the old Celtx desktop app. It runs in the 
 
 - **Save** (Ctrl+S) writes a `.scriptdesk` file, which is JSON. In Chrome and Edge, Save writes straight back to the same file after the first save. Other browsers download a fresh copy each time.
 - **Open** (Ctrl+O) loads a project, or imports a script. You can also drag a file onto the window.
+- **Sync with GitHub (☁):** keep projects in a private GitHub repository and continue on another device. *Push* makes one commit with only what changed; *Get the latest* loads it on the other device, and *Open a project from GitHub* lists the projects in the repository. Each project is a folder: `project.json`, one JSON file per document in `documents/`, every picture once in `images/`, and readable `.fountain` / `.md` copies in `readable/`. Scriptdesk warns before overwriting a newer version from another device, and checks for one when it opens or comes back to the front. Set it up with a fine-grained token that can only read and write that one repository (*Contents: Read and write*); the token stays in that browser and is only sent to api.github.com.
 - The browser also keeps a working copy of the open project (in IndexedDB, which has room for storyboard pictures), so a refresh won't lose your work. That copy is **not a backup**. Save the file.
 
 ## Running it
@@ -104,7 +107,7 @@ To publish on GitHub Pages:
 2. In the repository, go to **Settings → Pages** and set **Source** to `Deploy from a branch`, branch `main`, folder `/ (root)`.
 3. The site appears at `https://<user>.github.io/<repo>/`.
 
-**After changing any file**, increase the `?v=` number on the `<link>` and `<script>` tags in `index.html` (for example `?v=14` to `?v=15`) and `VERSION` in `sw.js` to the same number. The new `VERSION` makes installed copies fetch the update. GitHub Pages lets browsers cache files for 10 minutes. Without a new number, a visitor can get the new page together with old cached scripts, and new buttons then silently do nothing.
+**After changing any file**, increase the `?v=` number on the `<link>` and `<script>` tags in `index.html` (for example `?v=15` to `?v=16`) and `VERSION` in `sw.js` to the same number. The new `VERSION` makes installed copies fetch the update. GitHub Pages lets browsers cache files for 10 minutes. Without a new number, a visitor can get the new page together with old cached scripts, and new buttons then silently do nothing.
 
 ## Files
 
@@ -115,6 +118,8 @@ To publish on GitHub Pages:
 | `css/script.css` | Script page formatting (screen and print) |
 | `js/formats.js` | Script types, elements, page estimates, helpers |
 | `js/catalog.js` | Catalog categories, the form for each category, links between items |
+| `js/sync.js` | GitHub sync: a project as a folder of files, push and pull through the GitHub API |
+| `js/graph.js` | [[links]] and the Connections graph |
 | `js/discover.js` | The Discover question bank for characters, locations and items |
 | `js/storyline.js` | Storyline chart: data, layout, script sync, SVG drawing |
 | `js/paginate.js` | The page engine: exact pagination, (MORE)/(CONT'D), page breaks |

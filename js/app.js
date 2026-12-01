@@ -122,6 +122,8 @@
       setProject(SD.newProject());
     }
     if (store.get(KEYS.inspector) === 'off') document.body.classList.add('inspector-off');
+    setTimeout(checkGitHubSoon, 1500);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkGitHubSoon(); });
   }
 
   function setProject(p, opts = {}) {
@@ -186,6 +188,7 @@
   }
 
   function renderSaveState() {
+    renderSyncState();
     const el = $('#save-state');
     const name = state.fileName || 'Not saved to a file yet';
     el.replaceChildren(
@@ -2121,7 +2124,12 @@
       renderStatusSoon();
     };
     ed.classList.toggle('is-empty', !ed.textContent.trim());
-    ed.addEventListener('input', (e) => { if (e.inputType === 'insertText') markdownShortcut(ed, e.data); save(); });
+    ed.addEventListener('input', (e) => { if (e.inputType === 'insertText') { markdownShortcut(ed, e.data); if (e.data === ']') wrapLinkAtCaret(); } save(); linkSuggest(ed, save); });
+    decorateLinks(ed);
+    // Ctrl+click (Cmd+click) a [[link]] to follow it
+    ed.addEventListener('click', (e) => { const wl = e.target.closest('.wl'); if (wl && (e.ctrlKey || e.metaKey)) { e.preventDefault(); followLink(wl.textContent); } });
+    ed.addEventListener('keydown', (e) => { if (linkSuggest.box && linkSuggest.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    ed.addEventListener('blur', () => setTimeout(() => linkSuggest.close(), 150));
     ed.addEventListener('paste', (e) => {
       const html = e.clipboardData.getData('text/html');
       const text = e.clipboardData.getData('text/plain');
@@ -2145,8 +2153,96 @@
       const k = e.key.toLowerCase();
       if (k === 'b' || k === 'i' || k === 'u') { e.preventDefault(); noteCmd({ b: 'bold', i: 'italic', u: 'underline' }[k]); }
     });
-    root.append(h('div', { class: 'note-wrap' }, noteAboutBar(d), h('div', { class: 'note-page' }, ed)));
+    root.append(h('div', { class: 'note-wrap' }, noteAboutBar(d), h('div', { class: 'note-page' }, ed), noteBacklinks(d)));
     setTimeout(() => ed.focus(), 0);
+  }
+
+  // ---------- [[links]] in notes ----------
+  const linkName = (t) => String(t || '').replace(/^\[\[|\]\]$/g, '').split('|')[0].trim();
+  function followLink(text) {
+    const name = linkName(text);
+    const r = SD.resolveLink(state.project, name);
+    if (!r) { SD.createLinked(name); return; }
+    if (r.type === 'item') openCatalogItem(r.item.id); else selectDoc(r.doc.id);
+  }
+  // show every [[link]] in a note as a link
+  function decorateLinks(ed) {
+    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/\[\[[^\[\]]+\]\]/.test(n.data) && !n.parentNode.closest('.wl, a, code, pre')) hits.push(n);
+    for (const n of hits) {
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      n.data.replace(/\[\[[^\[\]]{1,160}\]\]/g, (m, at) => { frag.append(n.data.slice(last, at)); const s = document.createElement('span'); s.className = 'wl'; s.textContent = m; s.title = 'Ctrl+click to open'; frag.append(s); last = at + m.length; return m; });
+      frag.append(n.data.slice(last));
+      n.replaceWith(frag);
+    }
+    for (const s of ed.querySelectorAll('.wl')) s.classList.toggle('missing', !SD.resolveLink(state.project, linkName(s.textContent)));
+  }
+  // the link just typed ("]]") becomes a link, and typing goes on after it
+  function wrapLinkAtCaret() {
+    const sel = getSelection();
+    const node = sel.anchorNode, off = sel.anchorOffset;
+    if (!node || node.nodeType !== 3 || node.parentNode.closest('.wl')) return;
+    const m = node.data.slice(0, off).match(/\[\[[^\[\]]{1,160}\]\]$/);
+    if (!m) return;
+    const after = node.splitText(off);
+    const mid = node.splitText(off - m[0].length);
+    const s = document.createElement('span');
+    s.className = 'wl' + (SD.resolveLink(state.project, linkName(m[0])) ? '' : ' missing');
+    s.textContent = m[0];
+    s.title = 'Ctrl+click to open';
+    mid.replaceWith(s);
+    const ZW = String.fromCharCode(0x200b);
+    if (!after.data.startsWith(ZW)) after.insertData(0, ZW);
+    sel.collapse(after, 1);
+  }
+  // typing "[[" suggests what to link to
+  function linkSuggest(ed, save) {
+    const sel = getSelection();
+    const node = sel.anchorNode;
+    if (!sel.isCollapsed || !node || node.nodeType !== 3 || node.parentNode.closest('.wl')) { linkSuggest.close(); return; }
+    const off = sel.anchorOffset;
+    const m = node.data.slice(0, off).match(/\[\[([^\[\]|]{0,40})$/);
+    if (!m) { linkSuggest.close(); return; }
+    const q = m[1].trim().toLowerCase();
+    const all = SD.linkTargets(state.project);
+    const list = all.filter((t) => !q || t.name.toLowerCase().includes(q)).sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || a.name.length - b.name.length).slice(0, 8);
+    if (!list.length) { linkSuggest.close(); return; }
+    const pick = (t) => {
+      const start = off - m[0].length;
+      node.data = node.data.slice(0, start) + '[[' + t.name + ']]' + node.data.slice(off);
+      const r = document.createRange(); r.setStart(node, start + t.name.length + 4); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+      wrapLinkAtCaret();
+      linkSuggest.close();
+      save();
+    };
+    let cur = 0;
+    const box = linkSuggest.box || (linkSuggest.box = h('div', { class: 'autocomplete link-ac', role: 'listbox' }));
+    const draw = () => box.replaceChildren(...list.map((t, i) => h('div', { class: 'ac-item' + (i === cur ? ' active' : ''), onmousedown: (e) => { e.preventDefault(); pick(t); } }, h('i', { class: 'gr-key', style: `background:${t.color}` }), h('span', {}, t.name), h('span', { class: 'ac-sub' }, t.sub))));
+    draw();
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    Object.assign(box.style, { left: Math.min(rect.left, innerWidth - 280) + 'px', top: rect.bottom + 4 + 'px' });
+    if (!box.isConnected) document.body.append(box);
+    linkSuggest.key = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { cur = (cur + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; draw(); return true; }
+      if (e.key === 'Enter' || e.key === 'Tab') { pick(list[cur]); return true; }
+      if (e.key === 'Escape') { linkSuggest.close(); return true; }
+      return false;
+    };
+  }
+  linkSuggest.close = () => { if (linkSuggest.box) { linkSuggest.box.remove(); linkSuggest.box = null; } };
+  linkSuggest.key = () => false;
+
+  // which notes, scenes and catalog pages link to this note
+  function noteBacklinks(d) {
+    const back = SD.backlinks(state.project, d);
+    const links = SD.wikiLinks(d.text);
+    if (!back.length && !links.length) return h('p', { class: 'muted small note-links-help' }, 'Tip: type [[ to link to a character, place, note or anything in the catalog. Links show up in the Connections graph.');
+    const chip = (label, go) => h('button', { class: 'chip link', onclick: go }, label);
+    return h('div', { class: 'note-links' },
+      back.length ? h('div', {}, h('span', { class: 'lbl' }, 'Linked from'), h('div', { class: 'chips' }, back.map((b) => (b.type === 'doc' ? chip('📝 ' + b.doc.name, () => selectDoc(b.doc.id)) : b.type === 'scene' ? chip('🎬 Sc ' + b.scene.number + ' ' + (b.scene.el.text || '').toUpperCase(), () => SD.ui.goToScene(b.doc.id, b.scene.id)) : chip(b.item.name, () => openCatalogItem(b.item.id)))))) : null,
+      h('button', { class: 'btn ghost small', onclick: () => SD.showInGraph(d.id) }, '🧠 Show in the graph'));
   }
 
   // the paragraph, heading or list item the cursor is in
@@ -2604,6 +2700,7 @@
     const actions = [];
     if (c.category === 'character') actions.push(h('button', { class: 'btn small', onclick: () => printSheets('character', c) }, '🖨 Character sheet'));
     if (c.category === 'actor') actions.push(h('button', { class: 'btn small', onclick: () => printSheets('actor', c) }, '🖨 Actor pack'));
+    actions.push(h('button', { class: 'btn small', title: 'See everything this is connected to', onclick: () => SD.showInGraph(c.id) }, '🧠 Graph'));
     actions.push(h('button', {
       class: 'btn ghost small danger', onclick: async () => {
         const ok = await modal({ title: 'Delete “' + (c.name || 'item') + '”?', body: 'It is also removed from scene breakdowns and from any links to other items.', buttons: [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true, danger: true }] });
@@ -3288,8 +3385,13 @@
       'add-storyboard': () => addDoc('storyboard'),
       ...Object.fromEntries(Object.keys(SD.KINDS).map((k) => ['add-' + k, () => addDoc(k)])),
       'toggle-sidebar': () => document.body.classList.toggle('show-sidebar'),
+      sync: (a) => syncMenu(a),
+      'sync-open': () => openFromGitHub(),
     };
     actionsRun = (k) => { const f = actions[k]; if (f) f(); };
+    // Ctrl (Cmd) held: [[links]] in notes look clickable
+    const ctrlDown = (e) => document.body.classList.toggle('ctrl-down', e.ctrlKey || e.metaKey);
+    addEventListener('keydown', ctrlDown); addEventListener('keyup', ctrlDown); addEventListener('blur', () => document.body.classList.remove('ctrl-down'));
     document.addEventListener('click', (e) => {
       const a = e.target.closest('[data-action]');
       if (a) {
@@ -4522,6 +4624,11 @@
     const rows = [];
     const row = (icon, text, go) => rows.push(h('button', { class: 'appears-scene ew-row', onclick: go }, h('span', { class: 'scene-num' }, icon), text));
     const open = (d, after) => () => { selectDoc(d.id); if (after) setTimeout(after, 60); };
+    for (const b of SD.backlinks(p, c)) {
+      if (b.type === 'doc') row('🔗', `Linked in the note “${b.doc.name}”`, open(b.doc));
+      else if (b.type === 'scene') row('🔗', `Linked in the synopsis of scene ${b.scene.number} (${b.doc.name})`, () => SD.ui.goToScene(b.doc.id, b.scene.id));
+      else row('🔗', `Linked from ${b.item.name}`, () => openCatalogItem(b.item.id));
+    }
     for (const d of p.documents) {
       if (d.kind === 'relations' && SD.KINDS.relations) {
         const keys = [c.id, 'name:' + upper];
@@ -4946,6 +5053,10 @@
     c('File', 'Open a file…', () => actionsRun('open'), 'Ctrl+O');
     c('File', 'Save', () => actionsRun('save'), 'Ctrl+S');
     c('File', 'Save as…', () => actionsRun('saveas'), 'Ctrl+Shift+S');
+    c('Sync', 'Push to GitHub', () => syncPush());
+    c('Sync', 'Get the latest from GitHub', () => syncPull());
+    c('Sync', 'Open a project from GitHub…', () => openFromGitHub());
+    c('Sync', 'GitHub sync settings…', () => connectGitHub());
     c('File', 'Download PDF (exact pages)…', () => exportPDF(), '');
     c('File', 'Print / Save as PDF…', () => printScript(), 'Ctrl+P');
     c('File', 'Export Fountain', () => actionsRun('export-fountain'));
@@ -4955,6 +5066,7 @@
     c('Go', 'Home', () => selectDoc('__home'));
     c('Go', 'Master Catalog', () => selectDoc('__catalog'));
     c('Go', 'Search everything…', () => openSearch(), 'Ctrl+Shift+F');
+    c('Go', 'Connections graph', () => { const g = state.project.documents.find((x) => x.kind === 'graph'); if (g) selectDoc(g.id); else addDoc('graph'); });
     c('Tools', 'Writing goals & sprint timer', () => openGoals());
     c('Tools', 'Settings', () => actionsRun('settings'));
     c('Tools', 'Help & shortcuts', () => actionsRun('help'));
@@ -6002,6 +6114,181 @@
           : h('p', { class: 'muted' }, 'Nothing changes yet. Open a costume, makeup look or prop and add its states under “Changes through the story”.')));
   }
 
+  // =====================================================================
+  // GitHub sync: push this project to a private repo, pull it on another device
+  // =====================================================================
+  const syncFolder = () => (state.project.sync && state.project.sync.folder) || null;
+  const ago = (iso) => {
+    if (!iso) return '';
+    const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(iso).toLocaleDateString();
+  };
+  function renderSyncState() {
+    const b = $('#sync-btn');
+    if (!b || !state.project) return;
+    const c = SD.sync.creds(), folder = syncFolder();
+    const rec = c && folder ? SD.sync.record(folder) : null;
+    const ahead = rec && rec.modified !== state.project.modified;
+    b.classList.toggle('ahead', !!ahead);
+    b.classList.toggle('synced', !!rec && !ahead);
+    b.querySelector('.sync-label').textContent = !c || !folder ? 'Sync' : !rec ? 'Push' : ahead ? 'Push' : 'Synced';
+    b.title = !c ? 'Keep this project in a private GitHub repository and open it on your other devices'
+      : !folder ? 'Push this project to GitHub (' + c.repo + ')'
+        : !rec ? `Not on GitHub yet: push it to ${c.repo}/${folder}`
+          : ahead ? `Changes on this device that are not on GitHub yet. Last synced ${ago(rec.at)}.` : `Same as GitHub (${c.repo}/${folder}), synced ${ago(rec.at)}.`;
+  }
+
+  function syncMenu(anchor) {
+    const c = SD.sync.creds();
+    if (!c) { connectGitHub(); return; }
+    const folder = syncFolder();
+    popupMenu(anchor, [
+      { label: '⬆  Push to GitHub' + (folder ? '' : '…'), run: () => syncPush() },
+      { label: '⬇  Get the latest from GitHub', run: () => syncPull(), disabled: !folder },
+      '-',
+      { label: 'Open a project from GitHub…', run: () => openFromGitHub() },
+      { label: 'Sync settings…', run: () => connectGitHub() },
+    ].filter((x) => x === '-' || !x.disabled));
+  }
+
+  async function connectGitHub() {
+    const c = SD.sync.creds() || {};
+    const repo = h('input', { class: 'input', value: c.repo || '', placeholder: 'your-name/my-scripts', autocomplete: 'off', spellcheck: false });
+    const branch = h('input', { class: 'input', value: c.branch || 'main', autocomplete: 'off', spellcheck: false });
+    const token = h('input', { class: 'input', type: 'password', value: c.token || '', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: false });
+    const folder = h('input', { class: 'input', value: syncFolder() || SD.sync.slug(state.project.title), autocomplete: 'off', spellcheck: false });
+    const msg = h('p', { class: 'small sync-msg' });
+    const test = async () => {
+      msg.textContent = 'Checking…'; msg.className = 'small sync-msg';
+      try {
+        const r = await SD.sync.test({ repo: repo.value.trim(), token: token.value.trim() });
+        msg.textContent = '✓ Connected to ' + r.full_name + (r.private ? ' (private)' : ' — careful: this repository is PUBLIC, anyone can read your scripts.');
+        msg.className = 'small sync-msg ' + (r.private ? 'ok' : 'bad');
+        return true;
+      } catch (e) { msg.textContent = '✕ ' + e.message; msg.className = 'small sync-msg bad'; return false; }
+    };
+    const body = h('div', { class: 'sync-dialog' },
+      h('p', { class: 'muted small' }, 'Your project is kept as a folder in a private GitHub repository. Push when you finish on one device; on the other, get the latest and carry on. Every push is a commit, so GitHub also keeps the full history of your drafts.'),
+      h('details', { class: 'sync-how' }, h('summary', {}, 'How to set it up (once, about 3 minutes)'),
+        h('ol', { class: 'small' },
+          h('li', {}, 'On github.com, create a new repository and choose ', h('b', {}, 'Private'), '. One repository can hold all your projects, one folder each.'),
+          h('li', {}, 'Make a token: ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'Settings → Developer settings → Fine-grained tokens → Generate new token ↗'), '.'),
+          h('li', {}, 'Repository access: ', h('b', {}, 'Only select repositories'), ' → pick the new repository. Permissions → Repository permissions → ', h('b', {}, 'Contents: Read and write'), '. Pick an expiry date you are happy with.'),
+          h('li', {}, 'Copy the token and paste it below yourself, on every device you write on.'))),
+      h('label', { class: 'lbl' }, 'Repository (owner/name)'), repo,
+      h('div', { class: 'sync-row' }, h('div', {}, h('label', { class: 'lbl' }, 'Branch'), branch), h('div', {}, h('label', { class: 'lbl' }, 'Folder for this project'), folder)),
+      h('label', { class: 'lbl' }, 'Token'), token,
+      h('p', { class: 'muted small' }, 'The token is kept only in this browser on this device. It is sent only to api.github.com, never to anyone else, and it is not saved in the project.'),
+      h('div', { class: 'row-gap' }, h('button', { class: 'btn small', onclick: test }, 'Test connection')),
+      msg);
+    const v = await modal({ title: 'Sync with GitHub', body, buttons: [c.token ? { label: 'Disconnect this device', value: 'off', danger: true } : null, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', primary: true }].filter(Boolean) });
+    if (v === 'off') { SD.sync.setCreds(null); renderSyncState(); toast('This device is disconnected from GitHub. The repository is untouched.'); return false; }
+    if (v !== 'save') return false;
+    const r = repo.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/$/, '');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(r) || !token.value.trim()) { toast('Fill in the repository (owner/name) and a token.'); return false; }
+    SD.sync.setCreds({ repo: r, branch: branch.value.trim() || 'main', token: token.value.trim() });
+    const f = SD.sync.slug(folder.value);
+    if (f !== syncFolder()) { state.project.sync = { folder: f }; autosave(); }
+    renderSyncState();
+    toast('Connected to ' + r + '.');
+    return true;
+  }
+
+  let syncBusy = false;
+  async function withSync(label, fn) {
+    if (syncBusy) { toast('Already syncing…'); return; }
+    syncBusy = true;
+    const b = $('#sync-btn');
+    b.classList.add('busy');
+    const lab = b.querySelector('.sync-label');
+    lab.textContent = label;
+    SD.sync.onProgress = (n, total) => { if (total > 3) lab.textContent = `${label} ${n}/${total}`; };
+    try { return await fn(); } catch (e) {
+      console.error(e);
+      modal({ title: 'GitHub sync', body: e.message || String(e), buttons: [{ label: 'Sync settings…', value: 'set' }, { label: 'OK', value: true, primary: true }] }).then((v) => { if (v === 'set') connectGitHub(); });
+    } finally { syncBusy = false; SD.sync.onProgress = null; b.classList.remove('busy'); renderSyncState(); }
+  }
+
+  async function syncPush(force) {
+    if (!SD.sync.creds() && !(await connectGitHub())) return;
+    if (!syncFolder()) { state.project.sync = { folder: SD.sync.slug(state.project.title) }; autosave(); }
+    syncEditor();
+    const folder = syncFolder();
+    const res = await withSync('Pushing', () => SD.sync.push(state.project, folder, { force }));
+    if (!res) return;
+    if (res.conflict) {
+      const v = await modal({
+        title: res.conflict === 'exists' ? `“${folder}” is already on GitHub` : 'GitHub has a newer version',
+        body: res.conflict === 'exists'
+          ? `There is already a project in the folder “${folder}”, saved from another device. Get it to continue from there, or replace it with the version on this device (the old one stays in the repository history).`
+          : `The project was pushed from another device${res.date ? ' (' + new Date(res.date).toLocaleString() + ')' : ''} since this device last synced. Get the latest to continue from there — that replaces the changes on this device — or replace the version on GitHub with this one (the other version stays in the repository history).`,
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Replace on GitHub', value: 'force', danger: true }, { label: 'Get the latest', value: 'pull', primary: true }],
+      });
+      if (v === 'force') return syncPush(true);
+      if (v === 'pull') return syncPull(true);
+      return;
+    }
+    toast(res.upToDate ? 'GitHub already has this version.' : `Pushed to GitHub — ${res.changed} file${res.changed === 1 ? '' : 's'} changed${res.removed ? ', ' + res.removed + ' removed' : ''}.`);
+  }
+
+  async function syncPull(sure) {
+    const folder = syncFolder();
+    if (!folder) { openFromGitHub(); return; }
+    syncEditor();
+    if (!sure) {
+      const st = await withSync('Checking', () => SD.sync.check(state.project, folder));
+      if (!st) return;
+      if (!st.remoteExists) { toast('This project is not on GitHub yet — push it first.'); return; }
+      if (!st.never && !st.changed) { toast('You already have the latest version.'); return; }
+      if (st.localChanges && !st.never) {
+        const v = await modal({ title: 'Replace the changes on this device?', body: 'This device has changes that are not on GitHub, and GitHub has a newer version from another device. Getting the latest replaces the changes here.', buttons: [{ label: 'Cancel', value: null }, { label: 'Push mine instead…', value: 'push' }, { label: 'Get the latest', value: 'pull', danger: true }] });
+        if (v === 'push') return syncPush();
+        if (v !== 'pull') return;
+      }
+    }
+    const p = await withSync('Getting', () => SD.sync.pull(folder, state.project));
+    if (!p) return;
+    loadSynced(p, folder, true);
+    toast('Got the latest version from GitHub.');
+  }
+
+  function loadSynced(p, folder, keepFile) {
+    const proj = SD.migrate(p);
+    proj.sync = { folder };
+    const handle = keepFile ? state.fileHandle : null, name = keepFile ? state.fileName : null;
+    setProject(proj, { fileHandle: handle, fileName: name });
+    if (handle) { state.dirty = true; renderSaveState(); }
+    SD.sync.markSynced(folder, state.project);
+    renderSyncState();
+  }
+
+  async function openFromGitHub() {
+    if (!SD.sync.creds() && !(await connectGitHub())) return;
+    const folders = await withSync('Looking', () => SD.sync.folders());
+    if (!folders) return;
+    if (!folders.length) { modal({ title: 'Open from GitHub', body: 'There are no Scriptdesk projects in ' + SD.sync.creds().repo + ' yet. Open the project on the device that has it and press ☁ → Push.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
+    let chosen = null;
+    const folder = await modal({ title: 'Open a project from GitHub', body: h('div', { class: 'sync-list' }, h('p', { class: 'muted small' }, SD.sync.creds().repo), folders.map((f) => h('button', { class: 'btn sync-pick', onclick: (e) => { chosen = f; e.target.closest('.modal').querySelector('.modal-actions .btn.primary').click(); } }, '📁 ' + f))), buttons: [{ label: 'Cancel', value: null }, { label: 'Open', value: () => chosen || folders[0], primary: true }] });
+    if (!folder) return;
+    if (!(await confirmDiscard(`Open “${folder}” from GitHub anyway?`))) return;
+    const p = await withSync('Getting', () => SD.sync.pull(folder, null));
+    if (!p) return;
+    loadSynced(p, folder, false);
+    toast('Opened “' + state.project.title + '” from GitHub.');
+  }
+
+  // when the app opens or comes back to the front: is there something newer on GitHub?
+  let lastCheck = 0;
+  async function checkGitHubSoon() {
+    const folder = state.project && syncFolder();
+    if (!folder || !SD.sync.creds() || syncBusy || !navigator.onLine || Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    try {
+      const st = await SD.sync.check(state.project, folder);
+      if (st && st.changed) toastAction(`A newer version of “${state.project.title}” is on GitHub.`, 'Get it', () => syncPull());
+    } catch (e) { /* offline or no access: stay quiet */ }
+  }
+
   // Print any nodes through #print-root.
   async function printNodes(className, nodes, opts = {}) {
     const root = $('#print-root');
@@ -6034,6 +6321,7 @@
     renderStatusSoon: () => renderStatusSoon(),
     renderDocList: () => renderDocList(),
     openCatalogItem: (id, create) => openCatalogItem(id, create),
+    selectDoc: (id) => selectDoc(id),
     goToScene: (docId, sceneId) => { syncEditor(); state.docId = docId; state.view = 'script'; state.editorStale = true; renderDocList(); renderView(); requestAnimationFrame(() => editor.goTo(sceneId)); setTimeout(() => editor.goTo(sceneId), 60); },
     syncEditor: () => syncEditor(),
     tab: (kind, fallback) => state.kindTab[kind] || fallback,

@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "The Last Ferry",
- "created": "2026-11-19T10:28:39.543Z",
- "modified": "2026-11-19T10:28:39.543Z",
+ "created": "2026-12-01T16:03:04.737Z",
+ "modified": "2026-12-01T16:03:04.737Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": true,
@@ -933,6 +933,15 @@
    "at": -1
   },
   {
+   "id": "ex00069",
+   "kind": "graph",
+   "name": "Connections",
+   "pos": {},
+   "show": {},
+   "opts": {},
+   "depth": 0
+  },
+  {
    "id": "ex00040",
    "kind": "storyboard",
    "name": "Storyboard",
@@ -1553,6 +1562,17 @@
    "text": "Research Real ferries replaced by bridges: talk to a retired captain VHF radio etiquette: “Margit, Margit, this is…” Possible title The Last Ferry / Crossing / Margit",
    "html": "<h2>Research</h2><ul><li>Real ferries replaced by bridges: talk to a retired captain</li><li>VHF radio etiquette: “Margit, Margit, this is…”</li></ul><h3>Possible title</h3><p><b>The Last Ferry</b> / <i>Crossing</i> / <i>Margit</i></p>",
    "about": []
+  },
+  {
+   "id": "ex00068",
+   "kind": "note",
+   "name": "The bridge and the ferry",
+   "text": "What the story is about [[ELSA]] has spent her life on the [[FERRY]]; her son [[TOMAS]] built the thing that ends it. Neither is wrong. The [[Dented thermos]] is how Elsa says sorry without saying it — she pours the last cup for Tomas. Open question: does [[NOOR]] ever see Elsa again? Maybe a postcard, kept in the [[Harbour office]]. See also [[Ideas & research]].",
+   "html": "<h2>What the story is about</h2><p>[[ELSA]] has spent her life on the [[FERRY]]; her son [[TOMAS]] built the thing that ends it. Neither is wrong.</p><p>The [[Dented thermos]] is how Elsa says sorry without saying it — she pours the last cup for Tomas.</p><p>Open question: does [[NOOR]] ever see Elsa again? Maybe a postcard, kept in the [[Harbour office]].</p><p>See also [[Ideas & research]].</p>",
+   "about": [
+    "ex00029",
+    "ex0002b"
+   ]
   },
   {
    "id": "ex0005h",
