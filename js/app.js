@@ -3770,9 +3770,23 @@
     }, 0);
   }
 
+  // the top bar scrolls sideways on a phone, which would cut off its menus: pin them to the screen instead
+  function placeTopMenu(wrap, btn) {
+    const m = wrap.querySelector(':scope > .dropdown-menu');
+    if (!m || !wrap.closest('.topbar')) return;
+    const r = btn.getBoundingClientRect(), vw = window.innerWidth;
+    m.classList.add('pinned');
+    const w = Math.min(m.offsetWidth, vw - 16);
+    const left = m.classList.contains('align-right') ? r.right - w : r.left;
+    m.style.left = Math.max(8, Math.min(left, vw - w - 8)) + 'px';
+    m.style.top = (r.bottom + 4) + 'px';
+    m.style.maxWidth = (vw - 16) + 'px';
+    m.style.maxHeight = (window.innerHeight - r.bottom - 16) + 'px';
+  }
+
   function closeMenus() {
     document.querySelectorAll('.dropdown-menu.floating').forEach((m) => m.remove());
-    document.querySelectorAll('.dropdown.open').forEach((d) => d.classList.remove('open'));
+    document.querySelectorAll('.dropdown.open').forEach((d) => { d.classList.remove('open'); const m = d.querySelector(':scope > .dropdown-menu'); if (m) m.classList.remove('pinned'), m.style.cssText = ''; });
   }
 
   function toast(msg) {
@@ -3847,13 +3861,16 @@
         const wrap = dd.closest('.dropdown');
         const was = wrap.classList.contains('open');
         closeMenus();
-        if (!was) wrap.classList.add('open');
+        if (!was) { wrap.classList.add('open'); placeTopMenu(wrap, dd); }
         return;
       }
       if (!e.target.closest('.dropdown-menu')) closeMenus();
       if (!e.target.closest('.sidebar, [data-action="toggle-sidebar"]')) document.body.classList.remove('show-sidebar');
     });
 
+    document.querySelector('.topbar').addEventListener('scroll', () => closeMenus(), { passive: true });
+    let menuW = window.innerWidth;
+    window.addEventListener('resize', () => { if (window.innerWidth !== menuW && document.querySelector('.dropdown-menu.pinned')) closeMenus(); menuW = window.innerWidth; });
     $('#project-title').addEventListener('input', (e) => {
       state.project.title = e.target.value;
       document.title = (e.target.value || 'Untitled') + ' — Scriptdesk';
