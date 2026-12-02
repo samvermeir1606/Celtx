@@ -104,7 +104,9 @@ A scriptwriting tool in the spirit of the old Celtx desktop app. It runs in the 
 
 ## Saving
 
-- **Save** (Ctrl+S) writes a `.scriptdesk` file, which is JSON. In Chrome and Edge, Save writes straight back to the same file after the first save. Other browsers download a fresh copy each time.
+- **Where your work is.** Everything is kept in this browser as you type. The top bar says where else it is: *On GitHub*, *Not on GitHub yet*, *Saved* (to a file) or *Only in this browser*. The page only warns you when you close it if your work is nowhere but this browser.
+- **Once a project is on GitHub, ☁ is the main button** and Ctrl+S pushes; the Save button goes away. A project that is not on GitHub keeps **Save** (Ctrl+S), which writes a `.scriptdesk` file (JSON). In Chrome and Edge, Save writes straight back to the same file after the first save. Other browsers download a fresh copy each time.
+- **Export → Project file (.scriptdesk)** (Ctrl+Shift+S) always writes a copy of the whole project: a backup, or to send to someone.
 - **Open** (Ctrl+O) loads a project, or imports a script. You can also drag a file onto the window.
 - **Sync with GitHub (☁):** keep projects in a private GitHub repository and continue on another device. *Push* makes one commit with only what changed; *Get the latest* loads it on the other device. **Changes from two devices are merged**: every document and catalog item is its own file, so if the laptop changed the script and the phone a note, both are kept without asking. Only when the same document or item changed on both devices does Scriptdesk ask which to keep — or keep both, the other as a copy, and *Open a project from GitHub* lists the projects in the repository. Each project is a folder: `project.json`, one JSON file per document in `documents/` and per catalog item in `catalog/`, every picture once in `images/`, and readable `.fountain` / `.md` copies in `readable/`. Scriptdesk warns before overwriting a newer version from another device, and checks for one when it opens or comes back to the front. Set it up with a fine-grained token that can only read and write that one repository (*Contents: Read and write*); the token stays in that browser and is only sent to api.github.com.
 - The browser also keeps a working copy of the open project (in IndexedDB, which has room for storyboard pictures), so a refresh won't lose your work. That copy is **not a backup**. Save the file.
@@ -119,7 +121,7 @@ To publish on GitHub Pages:
 2. In the repository, go to **Settings → Pages** and set **Source** to `Deploy from a branch`, branch `main`, folder `/ (root)`.
 3. The site appears at `https://<user>.github.io/<repo>/`.
 
-**After changing any file**, increase the `?v=` number on the `<link>` and `<script>` tags in `index.html` (for example `?v=19` to `?v=19`) and `VERSION` in `sw.js` to the same number. The new `VERSION` makes installed copies fetch the update. GitHub Pages lets browsers cache files for 10 minutes. Without a new number, a visitor can get the new page together with old cached scripts, and new buttons then silently do nothing.
+**After changing any file**, increase the `?v=` number on the `<link>` and `<script>` tags in `index.html` (for example `?v=20` to `?v=20`) and `VERSION` in `sw.js` to the same number. The new `VERSION` makes installed copies fetch the update. GitHub Pages lets browsers cache files for 10 minutes. Without a new number, a visitor can get the new page together with old cached scripts, and new buttons then silently do nothing.
 
 ## Files
 

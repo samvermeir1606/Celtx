@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=19">
-  <link rel="stylesheet" href="css/script.css?v=19">
+  <link rel="stylesheet" href="css/app.css?v=20">
+  <link rel="stylesheet" href="css/script.css?v=20">
   <style id="page-size-style">@page { size: letter; }</style>
 </head>
 <body>
@@ -43,12 +43,14 @@
           </div>
         </div>
         <button class="btn ghost" data-action="open" title="Open a project, or import .celtx / .fountain / .fdx (Ctrl+O)">Open…</button>
-        <button class="btn primary" data-action="save" title="Save project file (Ctrl+S)">Save</button>
+        <button class="btn primary" data-action="save" title="Save the project file (Ctrl+S). Once the project is on GitHub, ☁ takes its place.">Save</button>
         <button class="icon-btn" data-action="idea" title="Capture an idea (Ctrl+Alt+I)" aria-label="Capture an idea">💡</button>
         <button class="btn ghost sync-btn" id="sync-btn" data-action="sync" title="Sync with GitHub"><span class="sync-cloud">☁</span><span class="sync-label">Sync</span></button>
         <div class="dropdown">
           <button class="btn ghost" data-dropdown aria-haspopup="true">Export ▾</button>
           <div class="dropdown-menu align-right" role="menu">
+            <button class="menu-item" data-action="saveas" title="The whole project in one file: a backup, or to send to someone">Project file (.scriptdesk)…<span class="kbd-hint">Ctrl+Shift+S</span></button>
+            <div class="menu-sep"></div>
             <button class="menu-item" data-action="export-pdf">PDF — exact pages (.pdf)…</button>
             <button class="menu-item" data-action="print">Print / Save as PDF…<span class="kbd-hint">Ctrl+P</span></button>
             <button class="menu-item" data-action="palette">All commands…<span class="kbd-hint">Ctrl+K</span></button>
@@ -60,8 +62,6 @@
             <button class="menu-item" data-action="review-copy">Review copy for a reader (.html)…</button>
             <button class="menu-item" data-action="submission">Submission package (script, one-sheet, synopsis, letter)…</button>
             <button class="menu-item" data-action="pitch">Pitch deck &amp; lookbook…</button>
-            <div class="menu-sep"></div>
-            <button class="menu-item" data-action="saveas">Save project as…<span class="kbd-hint">Ctrl+Shift+S</span></button>
           </div>
         </div>
         <button class="icon-btn" data-action="search" title="Search the whole project (Ctrl+Shift+F)" aria-label="Search">🔍</button>
@@ -143,32 +143,32 @@
   <div class="drop-overlay">Drop a .scriptdesk, .celtx, .fountain, .fdx or .md file to open it</div>
   <input type="file" id="file-input" accept=".scriptworld,.scriptdesk,.scriptdesk-review,.json,.celtx,.fountain,.spmd,.txt,.fdx,.md,.markdown" hidden>
 
-  <script src="js/formats.js?v=19"></script>
-  <script src="js/catalog.js?v=19"></script>
-  <script src="js/storyline.js?v=19"></script>
-  <script src="js/storyboard.js?v=19"></script>
-  <script src="js/beatboard.js?v=19"></script>
-  <script src="js/sketch.js?v=19"></script>
-  <script src="js/schedule.js?v=19"></script>
-  <script src="js/budget.js?v=19"></script>
-  <script src="js/timeline.js?v=19"></script>
-  <script src="js/relations.js?v=19"></script>
-  <script src="js/moodboard.js?v=19"></script>
-  <script src="js/locmap.js?v=19"></script>
-  <script src="js/review.js?v=19"></script>
-  <script src="js/touch.js?v=19"></script>
-  <script src="js/paginate.js?v=19"></script>
-  <script src="js/pdf.js?v=19"></script>
-  <script src="js/markdown.js?v=19"></script>
-  <script src="js/formats-io.js?v=19"></script>
-  <script src="js/editor.js?v=19"></script>
-  <script src="js/discover.js?v=19"></script>
-  <script src="js/sync.js?v=19"></script>
-  <script src="js/graph.js?v=19"></script>
-  <script src="js/world.js?v=19"></script>
-  <script src="js/world-ui.js?v=19"></script>
-  <script src="js/series.js?v=19"></script>
-  <script src="js/branch.js?v=19"></script>
-  <script src="js/app.js?v=19"></script>
+  <script src="js/formats.js?v=20"></script>
+  <script src="js/catalog.js?v=20"></script>
+  <script src="js/storyline.js?v=20"></script>
+  <script src="js/storyboard.js?v=20"></script>
+  <script src="js/beatboard.js?v=20"></script>
+  <script src="js/sketch.js?v=20"></script>
+  <script src="js/schedule.js?v=20"></script>
+  <script src="js/budget.js?v=20"></script>
+  <script src="js/timeline.js?v=20"></script>
+  <script src="js/relations.js?v=20"></script>
+  <script src="js/moodboard.js?v=20"></script>
+  <script src="js/locmap.js?v=20"></script>
+  <script src="js/review.js?v=20"></script>
+  <script src="js/touch.js?v=20"></script>
+  <script src="js/paginate.js?v=20"></script>
+  <script src="js/pdf.js?v=20"></script>
+  <script src="js/markdown.js?v=20"></script>
+  <script src="js/formats-io.js?v=20"></script>
+  <script src="js/editor.js?v=20"></script>
+  <script src="js/discover.js?v=20"></script>
+  <script src="js/sync.js?v=20"></script>
+  <script src="js/graph.js?v=20"></script>
+  <script src="js/world.js?v=20"></script>
+  <script src="js/world-ui.js?v=20"></script>
+  <script src="js/series.js?v=20"></script>
+  <script src="js/branch.js?v=20"></script>
+  <script src="js/app.js?v=20"></script>
 </body>
 </html>

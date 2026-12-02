@@ -220,18 +220,7 @@
     if (isCatalog()) renderStatusSoon();
   }
 
-  function renderSaveState() {
-    renderSyncState();
-    const el = $('#save-state');
-    const name = state.fileName || 'Not saved to a file yet';
-    el.replaceChildren(
-      h('span', { class: 'save-dot' + (state.dirty ? ' dirty' : '') }),
-      h('span', { class: 'save-text' }, state.dirty ? 'Unsaved changes' : state.fileName ? 'Saved' : 'No file'),
-    );
-    el.title = state.dirty
-      ? `${name}\nYour work is kept in this browser, but download/save the project file to keep it safe.`
-      : name;
-  }
+  function renderSaveState() { renderSyncState(); }
 
   // =====================================================================
   // editor callbacks
@@ -3386,7 +3375,6 @@
 
   async function saveProject(saveAs = false) {
     syncEditor();
-    state.project.modified = new Date().toISOString();
     // the file carries a copy of its world, so it opens anywhere
     const wcopy = state.project.world && SD.world.lib.get(state.project.world.id);
     const data = JSON.stringify(wcopy ? Object.assign({}, state.project, { worldCopy: wcopy }) : state.project, null, 1);
@@ -3435,13 +3423,14 @@
   async function confirmDiscard(what) {
     syncEditor();
     if (!state.dirty || isEmptyProject(state.project) || safeOnGitHub()) return true;
+    const gh = !!(syncFolder() && SD.sync.creds() && SD.sync.record(syncFolder()));
     const v = await modal({
-      title: 'Save changes first?',
-      body: `“${state.project.title}” has changes that aren't saved to a project file. ${what}`,
-      buttons: [{ label: 'Cancel', value: null }, { label: 'Discard changes', value: 'discard', danger: true }, { label: 'Save first', value: 'save', primary: true }],
+      title: gh ? 'Push your changes first?' : 'Save changes first?',
+      body: gh ? `“${state.project.title}” has changes that are not on GitHub yet. ${what}` : `“${state.project.title}” has changes that aren't saved to a project file. ${what}`,
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Discard changes', value: 'discard', danger: true }, { label: gh ? 'Push first' : 'Save first', value: 'save', primary: true }],
     });
     if (!v) return false;
-    if (v === 'save') { await saveProject(); return !state.dirty; }
+    if (v === 'save') { if (gh) { await syncPush(); return safeOnGitHub(); } await saveProject(); return !state.dirty; }
     return true;
   }
 
@@ -3803,7 +3792,7 @@
     const actions = {
       new: newProject,
       open: openDialog,
-      save: () => saveProject(false),
+      save: () => primarySave(),
       saveas: () => saveProject(true),
       print: printScript,
       'export-fountain': () => exportAs('fountain'),
@@ -3899,7 +3888,7 @@
       if (k === 'm' && e.altKey && inScript) { e.preventDefault(); addComment(); return; }
       if (k === 'd' && inScript && state.view === 'script' && !e.shiftKey) { e.preventDefault(); toggleDual(); return; }
       if (k === 'f' && e.shiftKey) { e.preventDefault(); openSearch(); return; }
-      if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); }
+      if (k === 's') { e.preventDefault(); if (e.shiftKey) saveProject(true); else primarySave(); }
       else if (k === 'o') { e.preventDefault(); openDialog(); }
       else if (k === 'p') { e.preventDefault(); printScript(); }
     });
@@ -3913,7 +3902,7 @@
     });
 
     window.addEventListener('beforeunload', (e) => {
-      if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
+      if (!workIsSafe()) { e.preventDefault(); e.returnValue = ''; }
     });
   }
 
@@ -5505,8 +5494,8 @@
     const c = (group, label, run, keys) => cmds.push({ group, label, run, keys: keys || '' });
     c('File', 'New blank project', () => actionsRun('new'));
     c('File', 'Open a file…', () => actionsRun('open'), 'Ctrl+O');
-    c('File', 'Save', () => actionsRun('save'), 'Ctrl+S');
-    c('File', 'Save as…', () => actionsRun('saveas'), 'Ctrl+Shift+S');
+    c('File', 'Save — push to GitHub, or save the project file', () => actionsRun('save'), 'Ctrl+S');
+    c('File', 'Export the project file (.scriptdesk)…', () => actionsRun('saveas'), 'Ctrl+Shift+S');
     c('Sync', 'Push to GitHub', () => syncPush());
     c('Sync', 'Get the latest from GitHub', () => syncPull());
     c('Sync', 'Open a project from GitHub…', () => openFromGitHub());
@@ -6601,14 +6590,50 @@
     const w = isWorld() && SD.world.current();
     return w ? { obj: w, folder: w.sync && w.sync.folder, world: true, name: 'world' } : { obj: state.project, folder: syncFolder(), world: false, name: 'project' };
   };
+  // where the work is: on GitHub, in a project file, or only in this browser
+  function whereIs() {
+    const c = SD.sync.creds(), t = syncTarget(), folder = t.folder;
+    const rec = c && folder ? SD.sync.record(folder) : null;
+    return { c, t, folder, rec, linked: !!rec, onGitHub: !!rec && rec.modified === t.obj.modified };
+  }
+  // can the page be closed without losing anything that is not somewhere else too?
+  function workIsSafe() {
+    const w = whereIs();
+    if (w.t.world) return true; // a world lives in this browser's library
+    return w.linked ? w.onGitHub : !state.dirty || isEmptyProject(state.project);
+  }
+  // the main button: Push for a project on GitHub, Save for one that is not
+  function primarySave() {
+    const w = whereIs();
+    if (w.t.world) return w.c ? syncWorldPush() : SD.world.download(SD.world.current());
+    return w.linked ? syncPush() : saveProject(false);
+  }
+
   function renderSyncState() {
     const b = $('#sync-btn');
     if (!b || !state.project) return;
-    const c = SD.sync.creds(), t = syncTarget(), folder = t.folder;
-    const rec = c && folder ? SD.sync.record(folder) : null;
-    const ahead = rec && rec.modified !== t.obj.modified;
+    const { c, t, folder, rec, linked, onGitHub } = whereIs();
+    const ahead = linked && !onGitHub;
     b.classList.toggle('ahead', !!ahead);
     b.classList.toggle('synced', !!rec && !ahead);
+    // on GitHub, ☁ is the main button and Save goes into Export
+    b.classList.toggle('primary', !!ahead);
+    b.classList.toggle('ghost', !ahead);
+    const saveBtn = $('.menu [data-action="save"]');
+    if (saveBtn) saveBtn.hidden = linked || t.world;
+    const el = $('#save-state');
+    if (el) {
+      const st = t.world
+        ? (linked ? (onGitHub ? ['ok', 'World on GitHub', 'This world is the same as on GitHub.'] : ['dirty', 'World not on GitHub yet', 'The world is kept in this browser. Push it (☁) to have it on your other devices.']) : ['local', 'World in this browser', 'This world is kept in this browser. Push it to GitHub (☁) or download it to keep it safe.'])
+        : linked
+          ? (onGitHub ? ['ok', 'On GitHub', `Everything is on GitHub (${c.repo}/${folder}). You can close the page.`] : ['dirty', 'Not on GitHub yet', 'Your changes are kept in this browser. Push them (☁ or Ctrl+S) to have them on GitHub and your other devices.'])
+          : state.fileName
+            ? (state.dirty ? ['dirty', 'Unsaved changes', `${state.fileName}\nYour changes are kept in this browser. Save (Ctrl+S) to write them to the file.`] : ['ok', 'Saved', state.fileName])
+            : isEmptyProject(state.project) ? ['local', 'In this browser', 'Kept in this browser. Save it to a file or push it to GitHub (☁) to keep it safe.']
+              : ['dirty', 'Only in this browser', 'Your work is kept in this browser only. Save it to a file, or push it to GitHub (☁), to keep it safe.'];
+      el.replaceChildren(h('span', { class: 'save-dot ' + st[0] }), h('span', { class: 'save-text' }, st[1]));
+      el.title = st[2];
+    }
     b.querySelector('.sync-label').textContent = !c || !folder ? 'Sync' : !rec ? 'Push' : ahead ? 'Push' : 'Synced';
     b.title = !c ? 'Keep your projects and worlds in a private GitHub repository and open them on your other devices'
       : !folder ? 'Push this ' + t.name + ' to GitHub (' + c.repo + ')'

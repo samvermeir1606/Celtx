@@ -89,6 +89,7 @@ textarea.input { resize: vertical; line-height: 1.45; }
 .save-state { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: default; }
 .save-dot { width: 8px; height: 8px; border-radius: 50%; background: #46a758; }
 .save-dot.dirty { background: #e5a000; }
+.save-dot.local { background: var(--border-strong); }
 .menu { display: flex; gap: 4px; margin-left: auto; align-items: center; }
 @media (max-width: 480px) { .topbar { gap: 4px; padding: 0 6px; } .project-title { max-width: 64px; } .menu { gap: 0; } .menu > .btn, .menu > .dropdown > .btn { padding: 0 7px; } .menu .icon-btn { width: 30px; } }
 .only-narrow { display: none; }
@@ -1206,7 +1207,9 @@ body.focus-dark .page { box-shadow: none; }
 .sync-btn.busy { opacity: 0.75; cursor: progress; }
 .sync-btn.busy .sync-cloud { animation: sync-pulse 1s ease-in-out infinite; }
 @keyframes sync-pulse { 50% { opacity: 0.3; } }
-@media (max-width: 760px) { .sync-btn .sync-label { display: none; } }
+@media (max-width: 760px) { .sync-btn .sync-label { display: none; } .sync-btn.primary .sync-label { display: inline; } }
+.sync-btn.primary .sync-cloud { color: inherit; }
+.sync-btn.primary.ahead::after { display: none; }
 .sync-dialog .input { width: 100%; }
 .sync-dialog .lbl { margin-top: 10px; }
 .sync-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
