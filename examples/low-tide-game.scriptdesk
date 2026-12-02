@@ -1,0 +1,248 @@
+{
+ "app": "scriptdesk",
+ "version": 1,
+ "title": "Low Tide (game)",
+ "created": "2026-12-02T09:06:13.076Z",
+ "modified": "2026-12-02T09:06:13.076Z",
+ "settings": {
+  "pageSize": "letter",
+  "sceneNumbers": false,
+  "boldScenes": false
+ },
+ "documents": [
+  {
+   "id": "ex000as",
+   "kind": "branch",
+   "name": "Low Tide",
+   "nodes": [
+    {
+     "id": "ex000az",
+     "title": "The pier at night",
+     "text": "EXT. HARBOUR PIER - NIGHT\n\nFog. A girl, soaked, climbs out of the water onto the pier. She sees you.\n\nMIRA\n(shivering)\nDon’t call anyone. Please.",
+     "choices": [
+      {
+       "id": "ex000b9",
+       "text": "Help her",
+       "to": "ex000b0",
+       "cond": "",
+       "set": ""
+      },
+      {
+       "id": "ex000ba",
+       "text": "Call the police",
+       "to": "ex000b1",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 40,
+     "y": 40,
+     "set": "",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b0",
+     "title": "Help her",
+     "text": "You give her your coat. She doesn’t say thank you, but she stops shaking.\n\nMIRA\nThere’s a boat. They’ll be looking for me.",
+     "choices": [
+      {
+       "id": "ex000bb",
+       "text": "Follow her to the boat",
+       "to": "ex000b2",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 340,
+     "y": 40,
+     "set": "trust += 1",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b1",
+     "title": "Call the police",
+     "text": "You step away and dial. When you turn back, the pier is empty. Only wet footprints, leading to the old ferry.",
+     "choices": [
+      {
+       "id": "ex000bc",
+       "text": "Follow the footprints",
+       "to": "ex000b2",
+       "cond": "",
+       "set": ""
+      },
+      {
+       "id": "ex000bd",
+       "text": "Wait for the police",
+       "to": "ex000b8",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 340,
+     "y": 190,
+     "set": "calledPolice = true",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b2",
+     "title": "The old ferry",
+     "text": "INT. FERRY CAR DECK - NIGHT\n\nRust and dripping chains. Voices below deck.\n\nMIRA\n(whispering)\nIf they see you, they’ll know I told someone.",
+     "choices": [
+      {
+       "id": "ex000be",
+       "text": "Hide with her",
+       "to": "ex000b3",
+       "cond": "",
+       "set": ""
+      },
+      {
+       "id": "ex000bf",
+       "text": "Step into the light",
+       "to": "ex000b4",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 640,
+     "y": 40,
+     "set": "",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b3",
+     "title": "Hide together",
+     "text": "You crouch behind a van. Two men walk past with torches. One stops — and walks on.\n\nMIRA\nYou could have left. Why didn’t you?",
+     "choices": [
+      {
+       "id": "ex000bg",
+       "text": "“Because nobody stayed for me.”",
+       "to": "ex000b5",
+       "cond": "trust >= 2",
+       "set": ""
+      },
+      {
+       "id": "ex000bh",
+       "text": "Say nothing",
+       "to": "ex000b4",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 940,
+     "y": 40,
+     "set": "trust += 1",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b4",
+     "title": "Step into the light",
+     "text": "The men turn. One of them knows your name.\n\nVOICE\nYou shouldn’t be here.",
+     "choices": [
+      {
+       "id": "ex000bi",
+       "text": "Run for the wheelhouse",
+       "to": "ex000b6",
+       "cond": "trust >= 2 and not calledPolice",
+       "set": ""
+      },
+      {
+       "id": "ex000bj",
+       "text": "Give yourself up",
+       "to": "ex000b7",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 940,
+     "y": 190,
+     "set": "",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b5",
+     "title": "She tells you the truth",
+     "text": "MIRA\nMy father owes them the boat. And me with it.\n\nThe engine starts. The ferry is leaving.",
+     "choices": [
+      {
+       "id": "ex000bk",
+       "text": "Take the wheel",
+       "to": "ex000b6",
+       "cond": "",
+       "set": ""
+      }
+     ],
+     "x": 1240,
+     "y": 40,
+     "set": "",
+     "ending": false,
+     "endName": "",
+     "endKind": ""
+    },
+    {
+     "id": "ex000b6",
+     "title": "Away on the tide",
+     "text": "You take the wheel. The ferry slips into the fog with Mira beside you — and the men left on the pier.",
+     "choices": [],
+     "x": 1540,
+     "y": 40,
+     "set": "",
+     "ending": true,
+     "endName": "Away on the tide",
+     "endKind": "good"
+    },
+    {
+     "id": "ex000b7",
+     "title": "Left behind",
+     "text": "They take you to the pier and let you go. Mira does not look back as the ferry leaves.",
+     "choices": [],
+     "x": 1240,
+     "y": 190,
+     "set": "",
+     "ending": true,
+     "endName": "Left behind",
+     "endKind": "bad"
+    },
+    {
+     "id": "ex000b8",
+     "title": "Blue lights",
+     "text": "The police arrive in time to see the ferry vanish into the fog. You never learn her name.",
+     "choices": [],
+     "x": 640,
+     "y": 190,
+     "set": "",
+     "ending": true,
+     "endName": "Blue lights",
+     "endKind": "neutral"
+    }
+   ],
+   "start": "ex000az",
+   "vars": [
+    {
+     "id": "ex000bl",
+     "name": "trust",
+     "value": "0"
+    },
+    {
+     "id": "ex000bm",
+     "name": "calledPolice",
+     "value": "false"
+    }
+   ]
+  }
+ ],
+ "catalog": [],
+ "logline": "On a foggy night a girl climbs out of the sea and begs you not to call anyone. Every choice decides who leaves on the last ferry.",
+ "folders": []
+}

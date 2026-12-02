@@ -26,7 +26,54 @@
     return t ? t.abbr : '';
   };
 
-  SD.newShot = (props) => Object.assign({ id: SD.uid(), caption: '', shotType: '', move: '', lens: '', duration: 0, audio: '', notes: '', image: '', drawing: '', diagram: '' }, props || {});
+  SD.newShot = (props) => Object.assign({ id: SD.uid(), caption: '', shotType: '', move: '', lens: '', duration: 0, audio: '', notes: '', image: '', drawing: '', diagram: '', setup: '', angle: '', gear: '', done: false }, props || {});
+  SD.CAMERA_ANGLES = ['Eye level', 'Low angle', 'High angle', 'Overhead', 'Dutch angle', 'Ground level', 'Shoulder level'];
+  // gear, and the minutes it usually takes to set up a new camera position with it
+  SD.CAMERA_GEAR = [['Tripod', 20], ['Handheld', 10], ['Shoulder rig', 10], ['Gimbal', 25], ['Steadicam', 35], ['Slider', 25], ['Dolly', 45], ['Crane / jib', 60], ['Car mount', 60], ['Drone', 30]];
+  SD.SHOT_DEFAULTS = { takes: 5, resetMin: 2, setupMin: 20 };
+  SD.storyboardShotSettings = (d) => Object.assign({}, SD.SHOT_DEFAULTS, d.shotSettings || {});
+  // the camera setups of a sequence, in shooting order: [{ setup, shots: [{ shot, index }], gear, minutes }]
+  SD.setupsOf = (d, seq) => {
+    const st = SD.storyboardShotSettings(d);
+    const groups = new Map();
+    seq.shots.forEach((shot, index) => {
+      const k = String(shot.setup || '').trim() || '—' + index;
+      if (!groups.has(k)) groups.set(k, { setup: String(shot.setup || '').trim(), shots: [] });
+      groups.get(k).shots.push({ shot, index });
+    });
+    const out = [...groups.values()];
+    out.sort((a, b) => (a.setup && b.setup ? a.setup.localeCompare(b.setup, undefined, { numeric: true }) : a.setup ? -1 : b.setup ? 1 : 0));
+    for (const g of out) {
+      const gear = g.shots.map((x) => x.shot.gear).find(Boolean) || '';
+      const g2 = SD.CAMERA_GEAR.find(([n]) => n === gear);
+      g.gear = gear;
+      g.setupMin = g2 ? g2[1] : st.setupMin;
+      // each shot: its length times the takes, plus a reset between takes
+      g.shootMin = g.shots.reduce((n, x) => n + ((x.shot.duration || 5) * st.takes) / 60 + st.resetMin * st.takes, 0);
+      g.minutes = Math.round(g.setupMin + g.shootMin);
+    }
+    return out;
+  };
+  // minutes to shoot one scene, from every storyboard sequence linked to it
+  SD.sceneShootMinutes = (project, sceneId) => {
+    let total = 0, found = false;
+    for (const d of project.documents) {
+      if (d.kind !== 'storyboard') continue;
+      for (const seq of d.sequences) if (seq.sceneId === sceneId && seq.shots.length) { found = true; total += SD.setupsOf(d, seq).reduce((n, g) => n + g.minutes, 0); }
+    }
+    return found ? total : null;
+  };
+  // number the setups: shots with the same framing, lens, angle and gear share a camera position
+  SD.autoSetups = (seq) => {
+    const fam = (t) => (['EWS', 'VWS', 'WS', 'FS', 'EST', 'AER'].includes(t) ? 'wide' : ['MWS', 'MS', '2S', 'OTS'].includes(t) ? 'mid' : ['MCU', 'CU', 'ECU', 'INS'].includes(t) ? 'close' : t || '?');
+    const keys = new Map();
+    for (const shot of seq.shots) {
+      const k = [fam(shot.shotType), shot.lens, shot.angle, shot.gear, shot.move === 'Static' ? '' : shot.move].join('|');
+      if (!keys.has(k)) keys.set(k, String(keys.size + 1));
+      shot.setup = keys.get(k);
+    }
+  };
+  SD.formatMinutes = (m) => (m == null ? '' : m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : ''));
 
   SD.newStoryboard = (name) => ({
     id: SD.uid(),

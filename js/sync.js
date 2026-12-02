@@ -83,22 +83,32 @@
   async function remoteState(c, folder) {
     const branch = c.branch || 'main';
     const ref = await gh(c, '/git/ref/heads/' + encodeURIComponent(branch), { ok: [404, 409] });
-    if (ref && ref.__status) return { empty: true, files: new Map(), folders: [] };
+    if (ref && ref.__status) return { empty: true, files: new Map(), folders: [], worlds: [] };
     const commit = await gh(c, '/git/commits/' + ref.object.sha);
     const tree = await gh(c, '/git/trees/' + commit.tree.sha + '?recursive=1');
     const files = new Map();
-    const folders = new Set();
+    const folders = new Set(), worlds = new Set();
     for (const t of tree.tree) {
       if (t.type !== 'blob') continue;
       const m = t.path.match(/^(.+)\/project\.json$/);
       if (m && !m[1].includes('/')) folders.add(m[1]);
+      const mw = t.path.match(/^(worlds[/][^/]+)[/]world[.]json$/);
+      if (mw) worlds.add(mw[1]);
       if (folder && t.path.startsWith(folder + '/')) files.set(t.path, t.sha);
     }
-    return { head: ref.object.sha, treeSha: commit.tree.sha, files, folders: [...folders].sort(), truncated: !!tree.truncated, date: commit.committer && commit.committer.date };
+    return { head: ref.object.sha, treeSha: commit.tree.sha, files, folders: [...folders].sort(), worlds: [...worlds].sort(), truncated: !!tree.truncated, date: commit.committer && commit.committer.date };
   }
 
-  // ---------- project <-> files ----------
-  async function toFiles(p, folder) {
+  // ---------- project (or world) <-> files ----------
+  // Every document and every catalog item (or world page) is its own file, so two devices
+  // that change different things can be merged without asking.
+  const PROJECT = { main: 'project.json', app: 'scriptdesk-synced', key: 'project', lists: [{ key: 'documents', dir: 'documents' }, { key: 'catalog', dir: 'catalog' }] };
+  const IDEAS = { main: 'ideabox.json', app: 'scriptdesk-ideas-synced', key: 'box', lists: [{ key: 'ideas', dir: 'items' }] };
+  const WORLD = { main: 'world.json', app: 'scriptdesk-world-synced', key: 'world', lists: [{ key: 'pages', dir: 'pages' }] };
+  const isRef = (x) => x && typeof x === 'object' && typeof x.file === 'string' && Object.keys(x).length <= 2;
+
+  // -> { files: Map(path -> bytes), paths: { listKey: Map(id -> path) } }
+  function toFiles(p, folder, spec) {
     const images = new Map(); // name -> base64
     const swap = (k, v) => {
       if (typeof v === 'string' && v.length > 40 && v.startsWith('data:image/')) {
@@ -107,34 +117,58 @@
       }
       return v;
     };
-    const files = new Map(); // path -> bytes
+    const files = new Map();
     const text = (path, s) => files.set(folder + '/' + path, enc.encode(s));
-    const used = new Set();
-    const order = p.documents.map((d) => {
-      let file = slug(d.name) + '-' + String(d.id).slice(-6) + '.json';
-      while (used.has(file)) file = slug(d.name) + '-' + SD.uid().slice(-6) + '.json';
-      used.add(file);
-      text('documents/' + file, JSON.stringify(d, swap, 1));
-      return { id: d.id, file };
-    });
-    const rest = Object.assign({}, p, { documents: order });
+    const rest = Object.assign({}, p);
     delete rest.sync;
-    text('project.json', JSON.stringify({ app: 'scriptdesk-synced', version: 1, project: rest }, swap, 1));
-    for (const [name, b64] of images) files.set(folder + '/images/' + name, b64ToBytes(b64));
-    // readable copies for browsing the repo
-    for (const d of p.documents) {
-      try {
-        if (d.kind === 'script' && SD.Fountain) text('readable/' + slug(d.name) + '.fountain', SD.Fountain.export(d));
-        if (d.kind === 'note' && SD.htmlToMarkdown) text('readable/' + slug(d.name) + '.md', SD.htmlToMarkdown(d.html || ''));
-      } catch (e) { /* a readable copy is a bonus */ }
+    const paths = {};
+    for (const L of spec.lists) {
+      const used = new Set();
+      paths[L.key] = new Map();
+      rest[L.key] = (p[L.key] || []).map((d) => {
+        let file = slug(d.name) + '-' + String(d.id).slice(-6) + '.json';
+        while (used.has(file)) file = slug(d.name) + '-' + SD.uid().slice(-6) + '.json';
+        used.add(file);
+        text(L.dir + '/' + file, JSON.stringify(d, swap, 1));
+        paths[L.key].set(d.id, folder + '/' + L.dir + '/' + file);
+        return { id: d.id, file };
+      });
     }
-    text('README.md', '# ' + (p.title || 'Untitled') + '\n\nA Scriptdesk project. Open it in Scriptdesk with **☁ → Open a project from GitHub**.\n\nThe `readable` folder has Fountain and Markdown copies of the scripts and notes; Scriptdesk itself reads `project.json`, `documents` and `images`.\n');
-    return files;
+    text(spec.main, JSON.stringify({ app: spec.app, version: 2, [spec.key]: rest }, swap, 1));
+    for (const [name, b64] of images) files.set(folder + '/images/' + name, b64ToBytes(b64));
+    // readable copies for browsing the repo (never read back)
+    if (spec === IDEAS) {
+      text('README.md', '# Idea box' + String.fromCharCode(10, 10) + p.ideas.map((x) => '- ' + String(x.text || '').replace(/\s+/g, ' ')).join(String.fromCharCode(10)) + String.fromCharCode(10));
+    } else if (spec === WORLD) {
+      for (const pg of p.pages) {
+        try {
+          const info = SD.worldType(pg.type).fields.filter((f) => typeof pg.fields[f.key] === 'string' && pg.fields[f.key].trim()).map((f) => '**' + f.label + ':** ' + pg.fields[f.key]).join('\n\n');
+          text('readable/' + slug(SD.worldType(pg.type).label) + '/' + slug(pg.name) + '.md', '# ' + (pg.name || 'Untitled') + '\n\n' + info + '\n\n' + (SD.htmlToMarkdown ? SD.htmlToMarkdown(pg.html || '') : pg.text));
+        } catch (e) { /* a readable copy is a bonus */ }
+      }
+      text('README.md', '# ' + (p.title || 'Untitled world') + '\n\nA Scriptdesk world. Open it in Scriptdesk with **New → Worlds → From GitHub**. The `readable` folder has every page as Markdown.\n');
+    } else {
+      for (const d of p.documents) {
+        try {
+          if (d.kind === 'script' && SD.Fountain) text('readable/' + slug(d.name) + '.fountain', SD.Fountain.export(d));
+          if (d.kind === 'note' && SD.htmlToMarkdown) text('readable/' + slug(d.name) + '.md', SD.htmlToMarkdown(d.html || ''));
+        } catch (e) { /* a readable copy is a bonus */ }
+      }
+      text('README.md', '# ' + (p.title || 'Untitled') + '\n\nA Scriptdesk project. Open it in Scriptdesk with **☁ → Open a project from GitHub**.\n\nThe `readable` folder has Fountain and Markdown copies of the scripts and notes; Scriptdesk itself reads `project.json`, `documents`, `catalog` and `images`.\n');
+    }
+    return { files, paths };
+  }
+  async function shasOf(files) {
+    const out = new Map();
+    await pool([...files.entries()], 8, async ([path, bytes]) => out.set(path, await gitSha(bytes)));
+    return out;
   }
 
-  async function fromRemote(c, rs, folder, local) {
-    const want = [...rs.files.entries()].filter(([path]) => path === folder + '/project.json' || path.startsWith(folder + '/documents/') || path.startsWith(folder + '/images/'));
-    // pictures we already have don't need downloading again
+  // read a project (or world) from GitHub: { obj, paths: { listKey: Map(id -> path) } }
+  async function fromRemote(c, rs, folder, local, spec) {
+    const isMine = (path) => path === folder + '/' + spec.main || path.startsWith(folder + '/images/') || spec.lists.some((L) => path.startsWith(folder + '/' + L.dir + '/'));
+    const want = [...rs.files.entries()].filter(([path]) => isMine(path));
+    // pictures this device already has are not downloaded again
     const have = new Map();
     if (local) JSON.stringify(local, (k, v) => { if (typeof v === 'string' && v.startsWith('data:image/') && v.length > 40) { const m = v.match(/^data:(image\/[\w+.-]+);base64,/); if (m) have.set(hashStr(v) + '.' + (EXT[m[1]] || 'img'), v); } return v; });
     const blobs = new Map();
@@ -149,39 +183,143 @@
       if (SD.sync.onProgress) SD.sync.onProgress(done, want.length);
     });
     const revive = (k, v) => (typeof v === 'string' && v.startsWith(ASSET) ? blobs.get('images/' + v.slice(ASSET.length)) || '' : v);
-    if (!blobs.has('project.json')) throw new GHError('There is no Scriptdesk project in “' + folder + '”.', 404);
-    const top = JSON.parse(blobs.get('project.json'), revive);
-    const p = top.project || top;
-    p.documents = (p.documents || []).map((x) => { const t = blobs.get('documents/' + x.file); return t ? JSON.parse(t, revive) : null; }).filter(Boolean);
-    return p;
+    if (!blobs.has(spec.main)) throw new GHError('There is nothing from Scriptdesk in “' + folder + '”.', 404);
+    const top = JSON.parse(blobs.get(spec.main), revive);
+    const obj = top[spec.key] || top;
+    const paths = {};
+    for (const L of spec.lists) {
+      paths[L.key] = new Map();
+      const list = Array.isArray(obj[L.key]) ? obj[L.key] : [];
+      // older pushes kept the catalog inside project.json
+      if (list.length && !isRef(list[0])) continue;
+      obj[L.key] = list.map((x) => { const t = blobs.get(L.dir + '/' + x.file); if (!t) return null; paths[L.key].set(x.id, folder + '/' + L.dir + '/' + x.file); return JSON.parse(t, revive); }).filter(Boolean);
+    }
+    return { obj, paths };
+  }
+  // the lists of ids -> paths in a project.json as it was at the last sync
+  async function basePaths(c, folder, spec, baseFiles) {
+    const sha = baseFiles && baseFiles[folder + '/' + spec.main];
+    if (!sha) return null;
+    const b = await gh(c, '/git/blobs/' + sha, { ok: [404] });
+    if (!b || b.__status) return null;
+    const top = JSON.parse(dec.decode(b64ToBytes(b.content)));
+    const obj = top[spec.key] || top;
+    const paths = {};
+    for (const L of spec.lists) {
+      paths[L.key] = new Map();
+      const list = Array.isArray(obj[L.key]) ? obj[L.key] : [];
+      for (const x of list) if (isRef(x)) paths[L.key].set(x.id, folder + '/' + L.dir + '/' + x.file);
+    }
+    const listKeys = new Set(spec.lists.map((L) => L.key));
+    const fields = Object.fromEntries(Object.entries(obj).filter(([k]) => !listKeys.has(k)));
+    return { paths, fields };
+  }
+
+  // ---------- merging two versions ----------
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // project settings, title, folders, activity…: take what changed on each side
+  function mergeFields(local, remote, base, listKeys) {
+    const out = {};
+    const keys = new Set([...Object.keys(local), ...Object.keys(remote)].filter((k) => !listKeys.has(k)));
+    for (const k of keys) {
+      const l = local[k], r = remote[k], b = base ? base[k] : undefined;
+      if (same(l, r)) out[k] = l;
+      else if (base && same(l, b)) out[k] = r;
+      else if (base && same(r, b)) out[k] = l;
+      else if (Array.isArray(l) && Array.isArray(r) && [...l, ...r].every((x) => x && typeof x === 'object' && 'id' in x)) {
+        // lists of things with ids (folders, canon facts, the activity log): keep both sides
+        const key = (x) => x.id + '|' + (x.from || '');
+        const m = new Map(r.map((x) => [key(x), x]));
+        for (const x of l) m.set(key(x), x);
+        out[k] = [...m.values()];
+        if (k === 'activity') out[k].sort((a, b2) => (b2.t || '').localeCompare(a.t || ''));
+      } else if (l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l)) out[k] = mergeFields(l, r, b && typeof b === 'object' ? b : null, new Set());
+      else out[k] = l !== undefined ? l : r;
+    }
+    return out;
+  }
+  // per list (documents, catalog, pages): which version of each thing to keep
+  function mergeList(key, local, remote, lp, rp, bp, lsha, rsha, bsha) {
+    const L = new Map((local[key] || []).map((x) => [x.id, x]));
+    const R = new Map((remote[key] || []).map((x) => [x.id, x]));
+    const out = new Map();
+    const conflicts = [];
+    let fromRemote = 0;
+    const ids = new Set([...L.keys(), ...R.keys(), ...(bp ? bp.keys() : [])]);
+    for (const id of ids) {
+      const l = L.get(id), r = R.get(id);
+      const ls = l ? lsha.get(lp.get(id)) : null, rs = r ? rsha.get(rp.get(id)) : null, bs = bp && bp.has(id) ? bsha[bp.get(id)] : null;
+      if (l && r) {
+        if (ls === rs || same(l, r)) out.set(id, l);
+        else if (bs && ls === bs) { out.set(id, r); fromRemote++; }
+        else if (bs && rs === bs) out.set(id, l);
+        else { out.set(id, l); conflicts.push({ key, id, local: l, remote: r }); }
+      } else if (l) {
+        // gone on the other device: delete here too, unless it changed here since
+        if (bs && ls === bs) { fromRemote++; continue; }
+        out.set(id, l);
+      } else if (r) {
+        if (bs && rs === bs) continue; // deleted here, untouched there
+        out.set(id, r); fromRemote++;
+      }
+    }
+    // keep this device's order, and put new things from the other device after their neighbour there
+    const order = (local[key] || []).map((x) => x.id).filter((id) => out.has(id));
+    const rorder = (remote[key] || []).map((x) => x.id);
+    rorder.forEach((id, i) => {
+      if (!out.has(id) || order.includes(id)) return;
+      const prev = rorder.slice(0, i).reverse().find((x) => order.includes(x));
+      order.splice(prev ? order.indexOf(prev) + 1 : order.length, 0, id);
+    });
+    return { list: order.map((id) => out.get(id)), conflicts, fromRemote };
+  }
+  // merge this device's version with GitHub's: { obj, conflicts resolved, fromRemote }
+  async function merge(c, rs, folder, local, spec, rec, resolve) {
+    const remote = await fromRemote(c, rs, folder, local, spec);
+    const base = await basePaths(c, folder, spec, rec && rec.files);
+    const mine = toFiles(local, folder, spec);
+    const lsha = await shasOf(mine.files);
+    const listKeys = new Set(spec.lists.map((L) => L.key));
+    const fields = mergeFields(local, remote.obj, base && base.fields, listKeys);
+    let fromRemoteN = 0;
+    const all = [];
+    const lists = {};
+    for (const L of spec.lists) {
+      // an older push with the list inside project.json: compare the items themselves
+      const rp = remote.paths[L.key].size || !(remote.obj[L.key] || []).length ? remote.paths[L.key] : new Map();
+      const r = mergeList(L.key, local, remote.obj, mine.paths[L.key], rp, base && base.paths[L.key], lsha, rs.files, (rec && rec.files) || {});
+      lists[L.key] = r.list;
+      all.push(...r.conflicts);
+      fromRemoteN += r.fromRemote;
+    }
+    if (all.length) {
+      const choice = resolve ? await resolve(all) : null;
+      if (!choice) return null; // cancelled
+      for (const cf of all) {
+        const how = choice[cf.id] || 'both';
+        const list = lists[cf.key];
+        const i = list.findIndex((x) => x.id === cf.id);
+        if (how === 'theirs') { list[i] = cf.remote; fromRemoteN++; }
+        else if (how === 'both') {
+          const copy = JSON.parse(JSON.stringify(cf.remote));
+          copy.id = SD.uid();
+          copy.name = (copy.name || 'Untitled') + ' (other device)';
+          list.splice(i + 1, 0, copy);
+          fromRemoteN++;
+        }
+      }
+    }
+    const obj = Object.assign(fields, lists);
+    return { obj, fromRemote: fromRemoteN || !same(fields, Object.fromEntries(Object.entries(local).filter(([k]) => !listKeys.has(k)))), conflicts: all.length };
   }
 
   // ---------- push & pull ----------
-  async function push(p, folder, { force } = {}) {
-    const c = creds();
-    if (!c) throw new GHError('Connect this device to GitHub first.', 0);
-    let rs = await remoteState(c, folder);
-    const rec = ls.get(recKey(c, folder));
-    if (!force && rs.files.size) {
-      const remoteHash = folderHash(rs.files);
-      if (!rec) return { conflict: 'exists' };
-      if (rec.folderHash !== remoteHash) return { conflict: 'changed', date: rs.date };
-    }
-    if (rs.empty) {
-      // an empty repository has no branch yet: the first file creates it
-      await gh(c, '/contents/.scriptdesk', { method: 'PUT', body: { message: 'Start Scriptdesk sync', content: btoa('Projects written in Scriptdesk, one per folder.\n'), branch: c.branch || 'main' } });
-      rs = await remoteState(c, folder);
-    }
-    const files = await toFiles(p, folder);
-    const shas = new Map();
-    const changed = [];
-    await pool([...files.entries()], 8, async ([path, bytes]) => { const sha = await gitSha(bytes); shas.set(path, sha); if (rs.files.get(path) !== sha) changed.push(path); });
+  async function writeCommit(c, rs, folder, obj, spec, title) {
+    const { files } = toFiles(obj, folder, spec);
+    const shas = await shasOf(files);
+    const changed = [...files.keys()].filter((path) => rs.files.get(path) !== shas.get(path));
     const removed = [...rs.files.keys()].filter((path) => !files.has(path));
-    const newHash = folderHash(shas);
-    if (!changed.length && !removed.length) {
-      ls.set(recKey(c, folder), { commit: rs.head, folderHash: newHash, modified: p.modified, at: new Date().toISOString() });
-      return { upToDate: true };
-    }
+    if (!changed.length && !removed.length) return { upToDate: true, head: rs.head, shas };
     let sent = 0;
     const entries = await pool(changed, 4, async (path) => {
       const b = await gh(c, '/git/blobs', { method: 'POST', body: { content: bytesToB64(files.get(path)), encoding: 'base64' } });
@@ -191,21 +329,65 @@
     });
     for (const path of removed) entries.push({ path, mode: '100644', type: 'blob', sha: null });
     const tree = await gh(c, '/git/trees', { method: 'POST', body: { base_tree: rs.treeSha, tree: entries } });
-    const commit = await gh(c, '/git/commits', { method: 'POST', body: { message: `${p.title || 'Untitled'}: ${changed.length} file${changed.length === 1 ? '' : 's'} changed${removed.length ? ', ' + removed.length + ' removed' : ''} (Scriptdesk)`, tree: tree.sha, parents: [rs.head] } });
+    const commit = await gh(c, '/git/commits', { method: 'POST', body: { message: `${title || 'Untitled'}: ${changed.length} file${changed.length === 1 ? '' : 's'} changed${removed.length ? ', ' + removed.length + ' removed' : ''} (Scriptdesk)`, tree: tree.sha, parents: [rs.head] } });
     const upd = await gh(c, '/git/refs/heads/' + encodeURIComponent(c.branch || 'main'), { method: 'PATCH', body: { sha: commit.sha, force: false }, ok: [422] });
-    if (upd && upd.__status === 422) return { conflict: 'changed' };
-    ls.set(recKey(c, folder), { commit: commit.sha, folderHash: newHash, modified: p.modified, at: new Date().toISOString() });
-    return { commit: commit.sha, changed: changed.length, removed: removed.length };
+    if (upd && upd.__status === 422) return { raced: true };
+    return { head: commit.sha, shas, changed: changed.length, removed: removed.length };
+  }
+  const remember = (c, folder, shas, modified, head) => ls.set(recKey(c, folder), { commit: head, folderHash: folderHash(shas), files: Object.fromEntries(shas), modified, at: new Date().toISOString() });
+
+  // push this version; if GitHub changed since the last sync, merge first.
+  // -> { changed, removed } | { upToDate } | { conflict: 'exists' } | { merged: obj, changed… } | null (cancelled)
+  async function push(p, folder, { force, world, ideas, resolve } = {}) {
+    const spec = ideas ? IDEAS : world ? WORLD : PROJECT;
+    const c = creds();
+    if (!c) throw new GHError('Connect this device to GitHub first.', 0);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let rs = await remoteState(c, folder);
+      const rec = ls.get(recKey(c, folder));
+      let obj = p, merged = null;
+      if (!force && rs.files.size) {
+        const remoteHash = folderHash(rs.files);
+        if (!rec) return { conflict: 'exists' };
+        if (rec.folderHash !== remoteHash) {
+          if (!rec.files) return { conflict: 'changed', date: rs.date }; // synced before merging existed
+          const m = await merge(c, rs, folder, p, spec, rec, resolve);
+          if (!m) return null;
+          obj = merged = m.obj;
+        }
+      }
+      if (rs.empty) {
+        // an empty repository has no branch yet: the first file creates it
+        await gh(c, '/contents/.scriptdesk', { method: 'PUT', body: { message: 'Start Scriptdesk sync', content: btoa('Projects written in Scriptdesk, one per folder.\n'), branch: c.branch || 'main' } });
+        rs = await remoteState(c, folder);
+      }
+      const r = await writeCommit(c, rs, folder, obj, spec, obj.title);
+      if (r.raced) continue; // someone pushed in the meantime: merge again
+      remember(c, folder, r.shas, obj.modified, r.head);
+      return Object.assign(r, merged ? { merged } : {});
+    }
+    return { conflict: 'changed' };
   }
 
-  async function pull(folder, local) {
+  // get GitHub's version; with changes on this device too, merge them. -> { obj, merged } | null (cancelled)
+  async function pull(folder, local, { world, ideas, resolve } = {}) {
+    const spec = ideas ? IDEAS : world ? WORLD : PROJECT;
     const c = creds();
     if (!c) throw new GHError('Connect this device to GitHub first.', 0);
     const rs = await remoteState(c, folder);
-    if (!rs.files.has(folder + '/project.json')) throw new GHError('There is no Scriptdesk project in “' + folder + '” on GitHub yet. Push it from the device that has it.', 404);
-    const p = await fromRemote(c, rs, folder, local);
-    ls.set(recKey(c, folder), { commit: rs.head, folderHash: folderHash(rs.files), modified: null, at: new Date().toISOString() });
-    return p;
+    if (!rs.files.has(folder + '/' + spec.main)) throw new GHError('There is nothing in “' + folder + '” on GitHub yet. Push it from the device that has it.', 404);
+    const rec = ls.get(recKey(c, folder));
+    const localChanged = local && rec && rec.files && rec.modified !== local.modified;
+    if (localChanged) {
+      const m = await merge(c, rs, folder, local, spec, rec, resolve);
+      if (!m) return null;
+      // this device now has GitHub's version plus its own changes: it still needs a push
+      ls.set(recKey(c, folder), { commit: rs.head, folderHash: folderHash(rs.files), files: Object.fromEntries(rs.files), modified: null, at: new Date().toISOString() });
+      return { obj: m.obj, merged: true };
+    }
+    const r = await fromRemote(c, rs, folder, local, spec);
+    ls.set(recKey(c, folder), { commit: rs.head, folderHash: folderHash(rs.files), files: Object.fromEntries(rs.files), modified: null, at: new Date().toISOString() });
+    return { obj: r.obj, merged: false };
   }
 
   // has GitHub changed since this device last synced? { changed, localChanges, never }
@@ -225,6 +407,7 @@
     markSynced: (folder, p) => { const c = creds(); if (!c) return; const r = ls.get(recKey(c, folder)); if (r) { r.modified = p.modified; ls.set(recKey(c, folder), r); } },
     test: async (c) => { const r = await fetch(API + '/repos/' + c.repo, { headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new GHError(r.status === 401 ? 'GitHub did not accept the token.' : r.status === 404 ? 'Repository not found, or the token cannot see it.' : d.message || 'Error ' + r.status, r.status); return d; },
     folders: async () => (await remoteState(creds(), null)).folders,
+    listAll: async () => { const r = await remoteState(creds(), null); return { projects: r.folders, worlds: r.worlds }; },
     push, pull, check, slug,
     onProgress: null,
   };

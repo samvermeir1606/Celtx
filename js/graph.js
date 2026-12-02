@@ -22,12 +22,15 @@
     if (it) return { type: 'item', item: it };
     const d = project.documents.find((x) => norm(x.name) === n);
     if (d) return { type: 'doc', doc: d };
+    const wp = SD.world && SD.world.pageByName(name);
+    if (wp) return { type: 'world', page: wp };
     return null;
   };
   // everything that can be linked to, for the [[ autocomplete
   SD.linkTargets = (project) => [
     ...project.catalog.filter((c) => c.name).map((c) => ({ name: c.name, sub: SD.categoryById(c.category).one, color: SD.categoryById(c.category).color })),
     ...project.documents.map((d) => ({ name: d.name, sub: d.kind === 'script' ? 'Script' : d.kind === 'note' ? 'Note' : (SD.KINDS[d.kind] && SD.KINDS[d.kind].label) || 'Document', color: d.kind === 'note' ? NOTE : d.kind === 'script' ? SCRIPT : DOC })),
+    ...((SD.world && SD.world.current() && SD.world.current().pages) || []).filter((p) => p.name).map((p) => ({ name: p.name, sub: 'World · ' + SD.worldType(p.type).one, color: SD.worldType(p.type).color })),
   ];
   // the text of every catalog item, for links written in descriptions and fields
   const itemText = (c) => [c.description, ...Object.values(c.fields || {}).filter((v) => typeof v === 'string'), ...(c.custom || []).map((x) => x.value), ...(c.interview || []).map((x) => x.a)].join(' ');
@@ -53,6 +56,7 @@
     { id: 'note', label: 'Notes', color: NOTE },
     { id: 'doc', label: 'Boards, maps & other documents', color: DOC },
     { id: 'ghost', label: 'Links to nothing yet', color: GHOST },
+    ...(SD.WORLD_TYPES || []).map((t) => ({ id: 'w-' + t.id, label: 'World: ' + t.label, color: t.color })),
   ];
   const DEFAULT_SHOW = { scene: false, actor: false, crew: false, doc: false };
 
@@ -74,10 +78,18 @@
       const r = SD.resolveLink(project, name);
       if (r && r.type === 'item') return r.item.id;
       if (r && r.type === 'doc') return r.doc.id;
+      if (r && r.type === 'world' && nodes.has(r.page.id)) return r.page.id;
       return node('ghost:' + norm(name), name, 'ghost', { type: 'ghost', name }).id;
     };
 
+    const world = SD.world && SD.world.current();
+    if (world && opt.world !== false) {
+      for (const pg of world.pages) node(pg.id, pg.name || 'Untitled', 'w-' + pg.type, { type: 'wpage', page: pg });
+      for (const pg of world.pages) for (const id of SD.world.pageLinks(world, pg)) edge(pg.id, id, 'link');
+    }
+    if (d.worldOnly) project = { catalog: [], documents: [] };
     for (const c of project.catalog) node(c.id, c.name || 'Unnamed', c.category, { type: 'item', item: c });
+    for (const c of project.catalog) if (c.worldRef && nodes.has(c.worldRef)) edge(c.id, c.worldRef, 'world');
     for (const doc of project.documents) {
       const g = doc.kind === 'script' ? 'script' : doc.kind === 'note' ? 'note' : 'doc';
       node(doc.id, doc.name || 'Untitled', g, { type: 'doc', doc });
@@ -204,9 +216,9 @@
       s.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const g = build(SD.ui.project, d); const hit = g.nodes.find((n) => n.label.toLowerCase().includes(view.search.toLowerCase())); if (hit) { view.sel = hit.id; SD.ui.renderView(); } } });
       return [
         s,
-        h('select', { class: 'select small', title: 'Show everything, or only what is near the selected dot', onchange: (e) => { d.depth = +e.target.value; if (d.depth && !d.focus) d.focus = view.sel; SD.ui.markDirty(); SD.ui.renderView(); } },
+        h('select', { class: 'select small', title: 'Show everything, or only what is near the selected dot', onchange: (e) => { d.depth = +e.target.value; if (d.depth && !d.focus) d.focus = view.sel; (d.touch || SD.ui.markDirty)(); SD.ui.renderView(); } },
           [[0, 'Whole project'], [1, 'Local: 1 step'], [2, 'Local: 2 steps'], [3, 'Local: 3 steps']].map(([v, l]) => h('option', { value: v, selected: d.depth === v }, l))),
-        h('button', { class: 'btn small', title: 'Let the dots find their places again', onclick: () => { d.pos = {}; SD.ui.markDirty(); SD.ui.renderView(); } }, 'Re-arrange'),
+        h('button', { class: 'btn small', title: 'Let the dots find their places again', onclick: () => { d.pos = {}; (d.touch || SD.ui.markDirty)(); SD.ui.renderView(); } }, 'Re-arrange'),
         h('button', { class: 'btn ghost small', onclick: () => { view.vb = null; SD.ui.renderView(); } }, 'Fit'),
       ];
     },
@@ -226,7 +238,8 @@
   let highlight = () => {};
   function render(root, d) {
     const U = SD.ui, { h, project } = U;
-    if (d.focus && d.depth && !project.catalog.some((c) => c.id === d.focus) && !project.documents.some((x) => x.id === d.focus)) { d.focus = null; d.depth = 0; }
+    const wld = SD.world && SD.world.current();
+    if (d.focus && d.depth && !project.catalog.some((c) => c.id === d.focus) && !project.documents.some((x) => x.id === d.focus) && !(wld && wld.pages.some((x) => x.id === d.focus))) { d.focus = null; d.depth = 0; }
     const g = build(project, d);
     const fresh = g.nodes.filter((n) => !d.pos[n.id]).length;
     if (fresh) layout(g, d.pos, fresh > g.nodes.length / 2 ? 320 : 120, new Set(g.nodes.filter((n) => d.pos[n.id]).map((n) => n.id)));
@@ -329,7 +342,7 @@
       const was = drag;
       drag = null;
       if (was.pan) { if (!was.moved && view.sel) { view.sel = null; highlight(); drawInfo(); } return; }
-      if (was.moved) { U.markDirty(); return; }
+      if (was.moved) { (d.touch || U.markDirty)(); return; }
       view.sel = was.id;
       highlight(); drawInfo(); U.renderNavigatorSoon();
     });
@@ -348,15 +361,16 @@
     const present = new Set([...g.all.values()].map((n) => n.group));
     const show = Object.assign({}, DEFAULT_SHOW, d.show);
     const opts = Object.assign({ together: true, appears: true, relations: true }, d.opts);
-    const check = (label, on, fn, color) => h('label', { class: 'check gr-check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); U.markDirty(); U.renderView(); } }), color ? h('i', { class: 'gr-key', style: `background:${color}` }) : null, label);
+    const check = (label, on, fn, color) => h('label', { class: 'check gr-check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); (d.touch || U.markDirty)(); U.renderView(); } }), color ? h('i', { class: 'gr-key', style: `background:${color}` }) : null, label);
     const filters = h('details', { class: 'gr-filters', open: !!view.filtersOpen, ontoggle: (e) => { view.filtersOpen = e.target.open; } },
       h('summary', {}, 'Filters'),
       h('div', { class: 'gr-fgroup' }, h('div', { class: 'lbl' }, 'Show'),
-        groups.filter((x) => present.has(x.id) || x.id === 'scene').map((x) => check(x.label, show[x.id] !== false, (v) => { d.show[x.id] = v; }, x.color))),
+        groups.filter((x) => present.has(x.id) || (x.id === 'scene' && !d.worldOnly)).map((x) => check(x.label, show[x.id] !== false, (v) => { d.show[x.id] = v; }, x.color))),
       h('div', { class: 'gr-fgroup' }, h('div', { class: 'lbl' }, 'Links'),
-        check('Who and what is in the scripts', opts.appears, (v) => { d.opts.appears = v; }),
-        check('Characters who share a scene', opts.together, (v) => { d.opts.together = v; }),
-        check('Relationship maps', opts.relations, (v) => { d.opts.relations = v; }),
+        d.worldOnly ? null : check('Who and what is in the scripts', opts.appears, (v) => { d.opts.appears = v; }),
+        d.worldOnly ? null : check('Characters who share a scene', opts.together, (v) => { d.opts.together = v; }),
+        d.worldOnly ? null : check('Relationship maps', opts.relations, (v) => { d.opts.relations = v; }),
+        d.worldOnly || !(SD.world && SD.world.current()) ? null : check('The world', opts.world !== false, (v) => { d.opts.world = v; }),
         check('Hide dots without links', !!d.hideLonely, (v) => { d.hideLonely = v; })),
       h('p', { class: 'muted small' }, 'Lines come from catalog links (played by, worn by…), what notes are about, [[links]] you write in notes, descriptions and scene synopses, the scripts, and relationship maps.'));
 
@@ -373,7 +387,7 @@
           h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => { view.sel = null; highlight(); drawInfo(); } }, '×')),
         h('div', { class: 'row-gap' },
           h('button', { class: 'btn primary small', onclick: () => openNode(n) }, n.group === 'ghost' ? 'Create it…' : n.ref && n.ref.type === 'newchar' ? 'Make a profile' : 'Open'),
-          d.focus === n.id && d.depth ? h('button', { class: 'btn small', onclick: () => { d.depth = 0; U.markDirty(); U.renderView(); } }, 'Show everything') : h('button', { class: 'btn small', onclick: () => { d.focus = n.id; d.depth = 1; U.markDirty(); U.renderView(); } }, 'Only what is near')),
+          d.focus === n.id && d.depth ? h('button', { class: 'btn small', onclick: () => { d.depth = 0; (d.touch || U.markDirty)(); U.renderView(); } }, 'Show everything') : h('button', { class: 'btn small', onclick: () => { d.focus = n.id; d.depth = 1; (d.touch || U.markDirty)(); U.renderView(); } }, 'Only what is near')),
         near.length ? h('ul', { class: 'gr-near' }, near.slice(0, 30).map((m) => h('li', {}, h('button', { class: 'linklike', onclick: () => { view.sel = m.id; highlight(); drawInfo(); } }, h('i', { class: 'gr-key', style: `background:${(groups.find((x) => x.id === m.group) || {}).color}` }), m.label)))) : null);
     };
     const legend = h('div', { class: 'gr-help muted small' }, 'Drag to move · scroll to zoom · click a dot to see its links · double-click to open');
@@ -392,19 +406,24 @@
     else if (r.type === 'scene') U.goToScene(r.doc.id, r.scene.id);
     else if (r.type === 'newchar') U.openCatalogItem(null, { category: 'character', name: r.name });
     else if (r.type === 'ghost') SD.createLinked(r.name);
+    else if (r.type === 'wpage') SD.worldUI.open(r.page.id);
   }
   // a [[link]] to something that does not exist yet: make it
   SD.createLinked = async (name) => {
     const U = SD.ui, { h } = U;
-    const kinds = [['note', '📝 A note'], ['character', 'Character'], ['location', 'Location'], ...SD.CATEGORIES.filter((c) => !['character', 'location', 'actor', 'crew'].includes(c.id)).map((c) => [c.id, c.one])];
-    let pick = 'note';
+    const inWorld = U.state.docId === '__world';
+    const world = SD.world && SD.world.current();
+    const wk = world ? SD.WORLD_TYPES.map((t) => ['w:' + t.id, '🌍 World: ' + t.one]) : [];
+    const kinds = inWorld ? wk : [['note', '📝 A note'], ['character', 'Character'], ['location', 'Location'], ...SD.CATEGORIES.filter((c) => !['character', 'location', 'actor', 'crew'].includes(c.id)).map((c) => [c.id, c.one]), ...wk];
+    let pick = kinds[0][0];
     const sel = h('select', { class: 'select', onchange: (e) => { pick = e.target.value; } }, kinds.map(([v, l]) => h('option', { value: v }, l)));
     const ok = await U.modal({ title: `Create “${name}”`, body: h('div', {}, h('p', { class: 'muted small' }, 'Nothing is called this yet. What should it be?'), sel), buttons: [{ label: 'Cancel', value: false }, { label: 'Create', value: true, primary: true }] });
     if (!ok) return;
+    if (pick.startsWith('w:')) { SD.worldUI.newPage(pick.slice(2), name); return; }
     if (pick === 'note') {
       const d = SD.newNote(name);
       U.project.documents.push(d);
-      U.markDirty(); U.renderDocList(); U.selectDoc(d.id);
+      (d.touch || U.markDirty)(); U.renderDocList(); U.selectDoc(d.id);
     } else U.openCatalogItem(null, { category: pick, name });
   };
 })();

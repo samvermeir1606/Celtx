@@ -106,6 +106,10 @@
 
     let restored = null;
     let saved = null;
+    await SD.world.load();
+    try { const box = await idb.get('scriptdesk.ideabox'); if (box && Array.isArray(box.ideas)) ideaBox = box; } catch (e) { /* no IndexedDB */ }
+    setTimeout(() => syncIdeaBox(true), 2500);
+    SD.world.onChange = () => { renderSyncState(); if (isWorld()) renderStatusSoon(); };
     try { saved = await idb.get(KEYS.autosave); } catch (e) { /* IndexedDB unavailable */ }
     if (!saved) { try { saved = JSON.parse(store.get(KEYS.autosave) || 'null'); } catch (e) { saved = null; } }
     if (saved && saved.project) {
@@ -128,6 +132,9 @@
 
   function setProject(p, opts = {}) {
     state.project = p;
+    state.worldOpen = null;
+    document.body.classList.remove('world-mode');
+    setTimeout(ensureWorld, 300);
     state.fileHandle = opts.fileHandle || null;
     if (!opts.keepFileName) state.fileName = opts.fileName || null;
     if (!opts.keepDirty) state.dirty = false;
@@ -176,8 +183,34 @@
     if (!ok && !autosave.warned) { autosave.warned = true; toast('This browser could not keep a working copy — remember to Save your project file.'); }
   }, 700);
 
+  // what was edited, when: one entry per thing per editing session (10 minutes)
+  function logActivity() {
+    const p = state.project;
+    if (!p) return;
+    let what = null;
+    const d = currentDoc();
+    if (d) {
+      what = { id: d.id, kind: 'doc', name: d.name };
+      if (d.kind === 'script' && state.sceneId) {
+        const sc = SD.getScenes(d).find((x) => x.id === state.sceneId);
+        if (sc) what = { id: sc.id, kind: 'scene', doc: d.id, name: (sc.el.text || 'Untitled scene').toUpperCase() };
+      }
+    } else if (isCatalog() && state.catalogSel) {
+      const c = catalogById(state.catalogSel);
+      if (c) { what = { id: c.id, kind: 'item', name: c.name, cat: c.category }; c.modified = new Date().toISOString(); }
+    } else if (isWorld()) return;
+    if (!what) return;
+    p.activity = Array.isArray(p.activity) ? p.activity : [];
+    const now = new Date().toISOString();
+    const last = p.activity.find((x) => x.id === what.id);
+    if (last && Date.now() - new Date(last.t).getTime() < 10 * 60000) { last.t = now; last.n = (last.n || 1) + 1; last.name = what.name; p.activity.splice(p.activity.indexOf(last), 1); p.activity.unshift(last); return; }
+    p.activity.unshift(Object.assign({ t: now, from: now, n: 1 }, what));
+    if (p.activity.length > 3000) p.activity.length = 3000;
+  }
+
   function markDirty() {
     trackWords();
+    logActivity();
     const cd = state.project && currentDoc();
     if (cd) cd.modified = new Date().toISOString();
     state.dirty = true;
@@ -301,7 +334,7 @@
     const sub = K ? K.label : d.kind === 'note' ? 'Notes' : d.kind === 'storyline' ? 'Storyline' : d.kind === 'storyboard' ? 'Storyboard' : SD.SCRIPT_TYPES[d.scriptType].label;
     return h('li', {
       class: 'doc-item' + (d.id === state.docId ? ' active' : ''),
-      title: sub + ' — drag onto a folder to file it',
+      title: sub + (d.modified ? ' — edited ' + ago(d.modified) : '') + ' — drag onto a folder to file it',
       draggable: 'true',
       dataset: { doc: d.id },
       onclick: () => selectDoc(d.id),
@@ -315,6 +348,14 @@
   function renderDocList() {
     const list = $('#doc-list');
     const p = state.project;
+    const wobj = SD.world.current();
+    // a world open on its own: only the world, and the way back
+    if (state.worldOpen) {
+      list.replaceChildren(
+        h('li', { class: 'doc-item world-item active', onclick: () => SD.worldUI.open() }, h('span', { class: 'doc-icon' }, '🌍'), h('span', { class: 'doc-name' }, wobj ? wobj.title : 'World'), h('span', { class: 'doc-count' }, wobj ? wobj.pages.length : '')),
+        h('li', { class: 'doc-item', onclick: () => SD.worldUI.closeWorld() }, h('span', { class: 'doc-icon' }, '↩'), h('span', { class: 'doc-name' }, 'Back to “' + (p.title || 'the project') + '”')));
+      return;
+    }
     p.folders = p.folders || [];
     const items = [h('li', { class: 'doc-item home-item' + (isHome() ? ' active' : ''), onclick: () => selectDoc('__home') }, h('span', { class: 'doc-icon' }, '🏠'), h('span', { class: 'doc-name' }, 'Home'))];
     items.push(...p.documents.filter((d) => !d.folder).map(docItem));
@@ -333,6 +374,13 @@
       class: 'doc-item catalog-item' + (isCatalog() ? ' active' : ''),
       onclick: () => selectDoc('__catalog'),
     }, h('span', { class: 'doc-icon' }, '🗂️'), h('span', { class: 'doc-name' }, 'Master Catalog'), h('span', { class: 'doc-count' }, state.project.catalog.length || '')));
+    items.push(h('li', { class: 'doc-item ideas-item' + (isIdeas() ? ' active' : ''), onclick: () => selectDoc('__ideas') },
+      h('span', { class: 'doc-icon' }, '💡'), h('span', { class: 'doc-name' }, 'Ideas'), h('span', { class: 'doc-count' }, (p.ideas || []).filter((x) => !x.used).length || '')));
+    items.push(h('li', {
+      class: 'doc-item world-item' + (isWorld() ? ' active' : '') + (p.world ? '' : ' faint'),
+      title: p.world ? 'The world this project is set in' : 'Connect a world: characters, places, history and rules shared by every script set in it',
+      onclick: () => (p.world ? SD.worldUI.open() : SD.worldUI.chooser('connect')),
+    }, h('span', { class: 'doc-icon' }, '🌍'), h('span', { class: 'doc-name' }, p.world ? (wobj ? wobj.title : p.world.title) : 'World'), h('span', { class: 'doc-count' }, p.world ? (wobj ? wobj.pages.length || '' : '!') : '+')));
     list.replaceChildren(...items);
     if (!list.dataset.dnd) bindDocDrag(list);
   }
@@ -573,7 +621,7 @@
     }
     if (!d || d.kind !== 'script') {
       $('#scene-head-label').textContent = 'Scenes';
-      list.replaceChildren(h('li', { class: 'side-empty' }, isCatalog() || isHome() || isSubmit() ? 'Pick a script to see its scenes.' : 'Notes have no scenes.'));
+      list.replaceChildren(h('li', { class: 'side-empty' }, isCatalog() || isHome() || isSubmit() || isWorld() || isActivity() || isIdeas() || isPitch() ? 'Pick a script to see its scenes.' : 'Notes have no scenes.'));
       $('#scene-count').textContent = '';
       return;
     }
@@ -642,6 +690,10 @@
       if (isCatalog()) renderCatalog(ov);
       else if (isHome()) renderHome(ov);
       else if (isSubmit()) renderSubmission(ov);
+      else if (isWorld()) SD.worldUI.render(ov);
+      else if (isActivity()) renderActivity(ov);
+      else if (isIdeas()) renderIdeas(ov);
+      else if (isPitch()) renderPitch(ov);
       else if (!d) ov.append(h('div', { class: 'empty-state' }, h('p', {}, 'This project has no documents. Use + in the sidebar to add one.')));
       else if (d.kind === 'note') renderNote(ov, d);
       else if (d.kind === 'storyline') renderStoryline(ov, d);
@@ -670,6 +722,10 @@
     if (isCatalog()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '🗂️ Master Catalog')); return; }
     if (isHome()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '🏠 ' + (state.project.title || 'Home'))); return; }
     if (isSubmit()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '📨 Submission package')); return; }
+    if (isWorld()) { SD.worldUI.tabs(tabs); return; }
+    if (isPitch()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '🎤 Pitch'), ...[['deck', 'Pitch deck'], ['look', 'Lookbook']].map(([k, l]) => h('button', { class: 'tab' + ((state.pitchTab || 'deck') === k ? ' active' : ''), onclick: () => { state.pitchTab = k; renderView(); } }, l))); return; }
+    if (isIdeas()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '💡 Ideas'), ...[['project', 'This project'], ['box', 'Idea box — any story']].map(([k, l]) => h('button', { class: 'tab' + ((state.ideasTab || 'project') === k ? ' active' : ''), onclick: () => { state.ideasTab = k; renderView(); if (k === 'box') syncIdeaBox(); } }, l))); return; }
+    if (isActivity()) { tabs.replaceChildren(h('div', { class: 'view-title' }, '🕒 Activity'), ...[['log', 'When'], ['last', 'Last edited']].map(([k, l]) => h('button', { class: 'tab' + ((state.actTab || 'log') === k ? ' active' : ''), onclick: () => { state.actTab = k; renderView(); } }, l))); return; }
     if (!d) { tabs.replaceChildren(); return; }
     if (d.kind === 'note') { tabs.replaceChildren(h('div', { class: 'view-title' }, '📝 ' + d.name)); return; }
     if (SD.KINDS[d.kind]) {
@@ -690,7 +746,7 @@
       return;
     }
     if (d.kind === 'storyboard') {
-      tabs.replaceChildren(...[['board', 'Board'], ['list', 'Shot list']].map(([v, label]) => h('button', {
+      tabs.replaceChildren(...[['board', 'Board'], ['list', 'Shot list'], ['setups', 'Shooting order']].map(([v, label]) => h('button', {
         class: 'tab' + ((state.sbTab || 'board') === v ? ' active' : ''),
         onclick: () => { state.sbTab = v; renderView(); },
       }, label)));
@@ -706,6 +762,8 @@
   function renderToolbar() {
     const tb = $('#toolbar');
     const d = currentDoc();
+    if (isWorld()) { tb.replaceChildren(...SD.worldUI.toolbar()); return; }
+    if (isPitch()) { tb.replaceChildren(h('button', { class: 'btn primary small', title: 'Print, or choose “Save as PDF” — one landscape page per slide', onclick: () => printPitch() }, '🖨 Print / PDF')); return; }
     if (d && d.kind === 'storyline') {
       const refresh = () => state.storyRefresh && state.storyRefresh();
       tb.replaceChildren(
@@ -1521,7 +1579,7 @@
 
     const draw = () => {
       const top = canvas.scrollTop;
-      canvas.replaceChildren(tab === 'list' ? sbList(d, ui) : sbBoard(d, ui));
+      canvas.replaceChildren(tab === 'list' ? sbList(d, ui) : tab === 'setups' ? sbSetups(d, ui) : sbBoard(d, ui));
       canvas.scrollTop = top;
     };
     const drawPanel = () => panel.replaceChildren(...sbPanel(d, ui));
@@ -1674,6 +1732,45 @@
     [h('option', { value: '' }, '— Shot type —'), SD.SHOT_TYPES.map((t) => h('option', { value: t.abbr }, `${t.abbr} · ${t.label}`))]);
   const sbMoveSelect = (shot, ui, cls) => sbField('select', shot, 'move', ui, { class: cls, title: 'Camera movement' },
     [h('option', { value: '' }, '— Camera —'), SD.CAMERA_MOVES.map((m) => h('option', { value: m }, m))]);
+  const sbAngleSelect = (shot, ui, cls) => sbField('select', shot, 'angle', ui, { class: cls, title: 'Camera angle' },
+    [h('option', { value: '' }, '— Angle —'), SD.CAMERA_ANGLES.map((m) => h('option', { value: m }, m))]);
+  const sbGearSelect = (shot, ui, cls) => sbField('select', shot, 'gear', ui, { class: cls, title: 'Camera support' },
+    [h('option', { value: '' }, '— Gear —'), SD.CAMERA_GEAR.map(([m, min]) => h('option', { value: m }, `${m} (~${min} min to set up)`))]);
+
+  // the shooting order: shots grouped by camera setup, with the time it takes
+  function sbSetups(d, ui) {
+    const nums = SD.storyboardNumbers(state.project, d);
+    const st = SD.storyboardShotSettings(d);
+    const seqs = d.sequences.filter((s) => s.shots.length);
+    if (!seqs.length) return h('div', { class: 'empty-state' }, h('p', {}, 'No shots yet. Add them on the Board or Shot list tab.'));
+    let all = 0;
+    const blocks = seqs.map((seq) => {
+      const groups = SD.setupsOf(d, seq);
+      const total = groups.reduce((n, g) => n + g.minutes, 0);
+      all += total;
+      return h('section', { class: 'chart-card sl-setups' },
+        h('div', { class: 'sl-setups-head' },
+          h('h3', {}, (seq.sceneId ? 'Scene ' : 'Sequence ') + nums.get(seq.id) + ' — ' + (seq.title || 'Untitled')),
+          h('span', { class: 'muted small' }, `${groups.length} setup${groups.length === 1 ? '' : 's'} · ${seq.shots.length} shots · ≈ ${SD.formatMinutes(total)}`),
+          h('button', { class: 'btn ghost small', title: 'Give shots with the same framing, lens, angle and gear the same setup number', onclick: () => { SD.autoSetups(seq); ui.changed(); ui.full(); } }, 'Number setups')),
+        h('table', { class: 'report' }, h('thead', {}, h('tr', {}, ['Setup', 'Shots', 'Gear', 'Time'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, groups.map((g) => h('tr', {},
+            h('td', { class: 'sl-setup-no' }, g.setup || h('span', { class: 'muted' }, '—')),
+            h('td', {}, g.shots.map((x) => h('div', { class: 'sl-shotline' + (x.shot.done ? ' done' : '') },
+              h('label', { class: 'check', title: 'Shot' }, h('input', { type: 'checkbox', checked: !!x.shot.done, onchange: (e) => { x.shot.done = e.target.checked; ui.changed(); e.target.closest('.sl-shotline').classList.toggle('done', x.shot.done); } }),
+                h('b', {}, nums.get(seq.id) + SD.shotLetters(x.index))),
+              ' ', [x.shot.shotType, x.shot.lens, x.shot.angle, x.shot.move].filter(Boolean).join(' · '), x.shot.caption ? h('span', { class: 'muted' }, ' — ' + x.shot.caption.slice(0, 80)) : null))),
+            h('td', {}, g.gear || h('span', { class: 'muted' }, '—')),
+            h('td', { class: 'num' }, SD.formatMinutes(g.minutes)))))));
+    });
+    const num = (key, label, help) => h('label', { title: help }, h('span', { class: 'lbl' }, label), h('input', { class: 'input small', type: 'number', min: 0, value: st[key], onchange: (e) => { d.shotSettings = Object.assign({}, d.shotSettings || {}, { [key]: Math.max(0, +e.target.value || 0) }); ui.changed(); ui.full(); } }));
+    return h('div', { class: 'sl-wrap' },
+      h('div', { class: 'sl-setup-bar' },
+        h('p', { class: 'muted small' }, 'Shots that share a setup are filmed together, whatever their order in the edit. Moving the camera to a new setup takes the most time. The schedule uses these times.'),
+        h('div', { class: 'row-gap' }, num('takes', 'Takes per shot', 'How many takes you usually need'), num('resetMin', 'Minutes between takes', 'Reset, notes, playback'), num('setupMin', 'Setup minutes (no gear set)', 'Moving lights and camera for a new setup')),
+        h('p', {}, h('b', {}, 'All together: ≈ ' + SD.formatMinutes(all)))),
+      blocks);
+  }
 
   // The shot's camera setup: a live view of a setup in a sketch (or an old-style picture).
   function sbSetupSection(d, seq, shot, index, no, ui) {
@@ -1790,24 +1887,28 @@
     if (!d.sequences.some((s) => s.shots.length)) return h('div', { class: 'empty-state' }, h('p', {}, 'No shots yet. Add them on the Board tab, or type them here after adding a sequence.'), h('button', { class: 'btn', onclick: () => { sbAddShot(d); ui.full(); } }, '+ Add shot'));
     const body = [];
     for (const seq of d.sequences) {
-      body.push(h('tr', { class: 'sl-seq' }, h('th', { colspan: 9 }, h('button', { onclick: () => ui.select({ seq: seq.id }) }, (seq.sceneId ? 'Scene ' : 'Sequence ') + nums.get(seq.id) + ' — ' + (seq.title || 'Untitled')))));
+      body.push(h('tr', { class: 'sl-seq' }, h('th', { colspan: 13 }, h('button', { onclick: () => ui.select({ seq: seq.id }) }, (seq.sceneId ? 'Scene ' : 'Sequence ') + nums.get(seq.id) + ' — ' + (seq.title || 'Untitled')))));
       seq.shots.forEach((shot, i) => body.push(h('tr', { class: sel.shot === shot.id ? 'on' : '', dataset: { card: shot.id }, onfocusin: () => { if (sbSel(d).shot !== shot.id) ui.select({ seq: seq.id, shot: shot.id }); }, onclick: () => { if (sbSel(d).shot !== shot.id) ui.select({ seq: seq.id, shot: shot.id }); } },
         h('td', { class: 'sl-no' }, nums.get(seq.id) + SD.shotLetters(i)),
         h('td', { class: 'sl-pic' }, h('div', { class: 'sb-frame mini', dataset: { shot: shot.id, frame: '' }, ondblclick: () => sbPickImage(shot, ui) }, sbFrameKids(shot, ''))),
         h('td', {}, sbField('textarea', shot, 'caption', ui, { class: 'sl-in', rows: 2, placeholder: 'What do we see?' })),
         h('td', {}, sbTypeSelect(shot, ui, 'sl-in')),
         h('td', {}, sbMoveSelect(shot, ui, 'sl-in')),
+        h('td', {}, sbAngleSelect(shot, ui, 'sl-in')),
         h('td', {}, sbField('input', shot, 'lens', ui, { class: 'sl-in', placeholder: '35mm', size: 5 })),
+        h('td', {}, sbGearSelect(shot, ui, 'sl-in')),
+        h('td', {}, sbField('input', shot, 'setup', ui, { class: 'sl-in sl-setup', placeholder: '1', size: 3, title: 'Camera setup: shots with the same number are filmed together' })),
         h('td', {}, sbField('input', shot, 'duration', ui, { class: 'sl-in num', type: 'number', min: 0, step: 0.5, placeholder: '0' })),
         h('td', {}, sbField('textarea', shot, 'audio', ui, { class: 'sl-in', rows: 2, placeholder: 'Sound / dialogue' })),
-        h('td', {}, sbField('textarea', shot, 'notes', ui, { class: 'sl-in', rows: 2, placeholder: 'Notes' })))));
+        h('td', {}, sbField('textarea', shot, 'notes', ui, { class: 'sl-in', rows: 2, placeholder: 'Notes' })),
+        h('td', {}, h('input', { type: 'checkbox', title: 'Shot', checked: !!shot.done, onchange: (e) => { shot.done = e.target.checked; ui.changed(); } })))));
     }
     const st = SD.storyboardStats(d);
     return h('div', { class: 'sl-wrap' },
       h('table', { class: 'shot-list' },
-        h('thead', {}, h('tr', {}, ['Shot', 'Picture', 'Description', 'Type', 'Camera', 'Lens', 'Sec', 'Sound', 'Notes'].map((c) => h('th', {}, c)))),
+        h('thead', {}, h('tr', {}, ['Shot', 'Picture', 'Description', 'Type', 'Camera', 'Angle', 'Lens', 'Gear', 'Setup', 'Sec', 'Sound', 'Notes', '✓'].map((c) => h('th', {}, c)))),
         h('tbody', {}, body),
-        h('tfoot', {}, h('tr', {}, h('td', { colspan: 6 }, `${st.shots} shots`), h('td', { dataset: { total: '1' } }, SD.formatSeconds(st.seconds)), h('td', { colspan: 2 })))));
+        h('tfoot', {}, h('tr', {}, h('td', { colspan: 9 }, `${st.shots} shots`), h('td', { dataset: { total: '1' } }, SD.formatSeconds(st.seconds)), h('td', { colspan: 3 })))));
   }
 
   function sbPanel(d, ui) {
@@ -1832,7 +1933,11 @@
             h('div', {}, h('label', { class: 'lbl' }, 'Shot type'), sbTypeSelect(shot, ui, 'select')),
             h('div', {}, h('label', { class: 'lbl' }, 'Camera'), sbMoveSelect(shot, ui, 'select')),
             h('div', {}, h('label', { class: 'lbl' }, 'Lens'), sbField('input', shot, 'lens', ui, { class: 'input', placeholder: 'e.g. 35mm' })),
-            h('div', {}, h('label', { class: 'lbl' }, 'Seconds'), sbField('input', shot, 'duration', ui, { class: 'input', type: 'number', min: 0, step: 0.5, placeholder: '0' })))),
+            h('div', {}, h('label', { class: 'lbl' }, 'Seconds'), sbField('input', shot, 'duration', ui, { class: 'input', type: 'number', min: 0, step: 0.5, placeholder: '0' })),
+            h('div', {}, h('label', { class: 'lbl' }, 'Angle'), sbAngleSelect(shot, ui, 'select')),
+            h('div', {}, h('label', { class: 'lbl' }, 'Gear'), sbGearSelect(shot, ui, 'select')),
+            h('div', {}, h('label', { class: 'lbl', title: 'Shots with the same setup number are filmed together' }, 'Setup no.'), sbField('input', shot, 'setup', ui, { class: 'input', placeholder: 'e.g. 1' })),
+            h('div', {}, h('label', { class: 'lbl' }, 'Shot'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!shot.done, onchange: (e) => { shot.done = e.target.checked; ui.changed(); } }), ' in the can')))),
         sec(h('label', { class: 'lbl' }, 'Sound & dialogue'),
           sbField('textarea', shot, 'audio', ui, { class: 'input', rows: 2, placeholder: 'Lines, music, effects' }),
           h('label', { class: 'lbl' }, 'Notes'),
@@ -2038,8 +2143,8 @@
   function sbShotListCSV(d) {
     const nums = SD.storyboardNumbers(state.project, d);
     const q = (v) => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const rows = [['Scene', 'Shot', 'Sequence', 'Shot type', 'Camera', 'Lens', 'Seconds', 'Description', 'Sound', 'Notes']];
-    for (const seq of d.sequences) seq.shots.forEach((x, i) => rows.push([nums.get(seq.id), nums.get(seq.id) + SD.shotLetters(i), seq.title, SD.shotTypeLabel(x.shotType) || x.shotType, x.move, x.lens, x.duration || '', x.caption, x.audio, x.notes]));
+    const rows = [['Scene', 'Shot', 'Sequence', 'Shot type', 'Camera', 'Lens', 'Seconds', 'Description', 'Sound', 'Notes', 'Angle', 'Gear', 'Setup', 'Shot']];
+    for (const seq of d.sequences) seq.shots.forEach((x, i) => rows.push([nums.get(seq.id), nums.get(seq.id) + SD.shotLetters(i), seq.title, SD.shotTypeLabel(x.shotType) || x.shotType, x.move, x.lens, x.duration || '', x.caption, x.audio, x.notes, x.angle, x.gear, x.setup, x.done ? 'yes' : '']));
     return '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n');
   }
 
@@ -2157,13 +2262,274 @@
     setTimeout(() => ed.focus(), 0);
   }
 
+  function attachRichText(ed, save) {
+    ed.addEventListener('input', (e) => { if (e.inputType === 'insertText') { markdownShortcut(ed, e.data); if (e.data === ']') wrapLinkAtCaret(); } save(); linkSuggest(ed, save); });
+    decorateLinks(ed);
+    ed.addEventListener('click', (e) => { const wl = e.target.closest('.wl'); if (wl && (e.ctrlKey || e.metaKey)) { e.preventDefault(); followLink(wl.textContent); } });
+    ed.addEventListener('keydown', (e) => { if (linkSuggest.box && linkSuggest.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    ed.addEventListener('keydown', (e) => { if (!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase(); if (k === 'b' || k === 'i' || k === 'u') { e.preventDefault(); noteCmd({ b: 'bold', i: 'italic', u: 'underline' }[k]); } });
+    ed.addEventListener('blur', () => setTimeout(() => linkSuggest.close(), 150));
+    ed.addEventListener('paste', (e) => {
+      const html = e.clipboardData.getData('text/html');
+      const text = e.clipboardData.getData('text/plain');
+      if (!html && !text) return;
+      e.preventDefault();
+      const rich = html && /<(b|strong|i|em|u|h[1-6]|ul|ol|li|a|blockquote|table)[\s>]/i.test(html);
+      const md = !rich && SD.looksLikeMarkdown(text);
+      document.execCommand('insertHTML', false, md ? SD.sanitizeHtml(SD.markdownToHtml(text)) : html ? SD.sanitizeHtml(html) : SD.textToHtml(text) || SD.escapeHtml(text));
+    });
+  }
+
+  // ---------- pitch deck & lookbook ----------
+  function pitchData() {
+    const p = state.project;
+    const pt = (p.pitch = p.pitch && typeof p.pitch === 'object' ? p.pitch : {});
+    pt.hidden = pt.hidden && typeof pt.hidden === 'object' ? pt.hidden : {};
+    return pt;
+  }
+  // every picture in the project, for covers and the lookbook
+  function pitchImages() {
+    const p = state.project, out = [];
+    for (const d of p.documents) if (d.kind === 'moodboard') for (const c of d.cards || []) if (c.type === 'image' && c.src) out.push({ src: c.src, caption: c.caption || '', from: d.name });
+    for (const c of p.catalog) for (const m of c.media || []) if (m.data) out.push({ src: m.data, caption: c.name, from: SD.categoryById(c.category).one });
+    return out;
+  }
+  function pitchSlides(kind) {
+    const p = state.project, pt = pitchData(), s = submission(), f = subFacts();
+    const imgs = pitchImages();
+    const cover = pt.cover && imgs.some((x) => x.src === pt.cover) ? pt.cover : (imgs[0] || {}).src;
+    const slide = (id, title, cls, ...kids) => ({ id, title, node: h('div', { class: 'pslide ' + (cls || '') }, ...kids) });
+    const minutes = f.pages ? Math.round(f.pages) : 0;
+    const chars = subCharacters().slice(0, 4);
+    const photoOf = (it) => (it && it.media && it.media[0] && it.media[0].data) || null;
+    const textOf = (c) => { const fl = (c.item && c.item.fields) || {}; const wb = c.item && SD.world.baseOf(c.item); return [c.item && c.item.description, fl.contradiction, fl.want ? 'Wants: ' + fl.want : '', !c.item || !c.item.description ? (wb && wb.text) : ''].filter(Boolean).join(' — '); };
+    const out = [];
+    out.push(slide('cover', 'Cover', 'cover' + (cover ? ' with-img' : ''),
+      cover ? h('img', { class: 'ps-bg', src: cover, alt: '' }) : null,
+      h('div', { class: 'ps-cover-text' }, h('div', { class: 'ps-kicker' }, [f.fmt, s.genre].filter(Boolean).join(' · ')), h('div', { class: 'ps-title' }, f.title), pt.tagline ? h('div', { class: 'ps-tagline' }, pt.tagline) : null, f.author ? h('div', { class: 'ps-by' }, 'by ' + f.author) : null)));
+    if (kind === 'deck') {
+      out.push(slide('logline', 'Logline', 'quote', h('div', { class: 'ps-h' }, 'The story in one line'), h('div', { class: 'ps-big' }, p.logline || h('em', {}, 'Write a logline on the Home page or in the Submission package.')), s.comps ? h('div', { class: 'ps-sub' }, s.comps) : null));
+      if (s.short || s.long) out.push(slide('story', 'Synopsis', '', h('div', { class: 'ps-h' }, 'The story'), h('div', { class: 'ps-body' }, s.short || s.long)));
+      if (chars.length) out.push(slide('characters', 'Characters', '', h('div', { class: 'ps-h' }, 'The characters'), h('div', { class: 'ps-chars n' + chars.length }, chars.map((c) => h('div', { class: 'ps-char' },
+        photoOf(c.item) ? h('img', { src: photoOf(c.item), alt: '' }) : h('div', { class: 'ps-initial' }, (c.name || '?')[0]),
+        h('div', { class: 'ps-char-name' }, c.item && c.item.worldRef && SD.world.baseOf(c.item) ? SD.world.baseOf(c.item).name : SD.world.titleCase(c.name)),
+        h('div', { class: 'ps-char-text' }, textOf(c).slice(0, 220)))))));
+      const w = SD.world.current();
+      if (w && (w.description || w.pages.length)) {
+        const key = w.pages.filter((x) => ['place', 'culture', 'faction', 'rule'].includes(x.type)).slice(0, 4);
+        out.push(slide('world', 'The world', '', h('div', { class: 'ps-h' }, 'The world: ' + w.title), w.description ? h('div', { class: 'ps-body' }, w.description) : null,
+          key.length ? h('div', { class: 'ps-world' }, key.map((x) => h('div', {}, h('b', {}, SD.worldType(x.type).icon + ' ' + x.name), h('div', {}, (x.text || Object.values(x.fields).find((v) => typeof v === 'string' && v.length > 20) || '').slice(0, 140))))) : null));
+      }
+      if (imgs.length) out.push(slide('look', 'Look & feel', '', h('div', { class: 'ps-h' }, 'Look & feel'), h('div', { class: 'ps-grid n' + Math.min(6, imgs.length) }, imgs.slice(0, 6).map((x) => h('figure', {}, h('img', { src: x.src, alt: '' }), x.caption ? h('figcaption', {}, x.caption) : null)))));
+      if (pt.whyNow || s.why) out.push(slide('why', 'Why this story', 'quote', h('div', { class: 'ps-h' }, 'Why this story, why now'), h('div', { class: 'ps-body' }, pt.whyNow || s.why)));
+      const facts = [['Format', f.fmt], ['Genre', s.genre], ['Length', f.pages ? `${Math.round(f.pages)} pages · about ${minutes} minutes` : ''], ['Comparable titles', s.comps], ['Where it is now', pt.status], ['Budget', pt.budget]].filter(([, v]) => v);
+      out.push(slide('facts', 'Facts', '', h('div', { class: 'ps-h' }, 'The project'), h('dl', { class: 'ps-facts' }, facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))));
+      out.push(slide('contact', 'About & contact', 'quote', h('div', { class: 'ps-h' }, f.author || 'The writer'), s.bio ? h('div', { class: 'ps-body' }, s.bio) : null, f.contact ? h('div', { class: 'ps-contact' }, f.contact) : null));
+    } else {
+      // the lookbook: pictures first
+      for (const d of p.documents.filter((x) => x.kind === 'moodboard')) {
+        const pics = (d.cards || []).filter((c) => c.type === 'image' && c.src);
+        const pal = (d.cards || []).filter((c) => c.type === 'palette');
+        const words = (d.cards || []).filter((c) => c.type === 'text' && c.text).map((c) => c.text);
+        if (!pics.length && !pal.length) continue;
+        out.push(slide('mb:' + d.id, d.name, '', h('div', { class: 'ps-h' }, d.name), words.length ? h('div', { class: 'ps-sub' }, words[0]) : null,
+          pics.length ? h('div', { class: 'ps-grid n' + Math.min(6, pics.length) }, pics.slice(0, 6).map((x) => h('figure', {}, h('img', { src: x.src, alt: '' }), x.caption ? h('figcaption', {}, x.caption) : null))) : null,
+          pal.length ? h('div', { class: 'ps-pal' }, pal.slice(0, 2).flatMap((x) => x.colors.map((col) => h('i', { style: 'background:' + col })))) : null));
+      }
+      for (const c of chars.filter((x) => photoOf(x.item))) {
+        const costumes = SD.costumesOf(p, c.item.id).map((x) => x.name);
+        out.push(slide('ch:' + c.item.id, c.name, 'split', h('img', { class: 'ps-side', src: photoOf(c.item), alt: '' }),
+          h('div', {}, h('div', { class: 'ps-h' }, SD.world.titleCase(c.name)), h('div', { class: 'ps-body' }, textOf(c)), costumes.length ? h('div', { class: 'ps-sub' }, 'Costumes: ' + costumes.join(', ')) : null)));
+      }
+      for (const l of p.catalog.filter((x) => x.category === 'location' && photoOf(x))) {
+        const base = SD.world.baseOf(l), fl = Object.assign({}, base ? base.fields : {}, l.fields);
+        out.push(slide('loc:' + l.id, l.name, 'split', h('img', { class: 'ps-side', src: photoOf(l), alt: '' }),
+          h('div', {}, h('div', { class: 'ps-h' }, SD.world.titleCase(l.name)), h('div', { class: 'ps-body' }, [l.description, fl.meaning].filter(Boolean).join(' — ')), [fl.light, fl.sound].filter(Boolean).length ? h('div', { class: 'ps-sub' }, [fl.light && 'Light: ' + fl.light, fl.sound && 'Sound: ' + fl.sound].filter(Boolean).join('  ·  ')) : null)));
+      }
+      if (out.length === 1) out.push(slide('empty', 'Pictures', 'quote', h('div', { class: 'ps-body' }, 'Add pictures to a Mood Board, or photos to characters and locations in the catalog — the lookbook is built from them.')));
+    }
+    return out.filter((x) => !pt.hidden[kind + ':' + x.id]);
+  }
+  function renderPitch(root) {
+    const kind = state.pitchTab || 'deck';
+    const pt = pitchData(), s = submission();
+    const all = (() => { const hid = pt.hidden; pt.hidden = {}; const a = pitchSlides(kind); pt.hidden = hid; return a; })();
+    const redraw = debounce(() => { const sc = $('#other-view').scrollTop; renderView(); $('#other-view').scrollTop = sc; }, 600);
+    const field = (label, val, set, ph, rows) => h('label', { class: 'ps-field' }, h('span', { class: 'lbl' }, label), rows ? h('textarea', { class: 'input', rows, value: val || '', placeholder: ph, oninput: (e) => { set(e.target.value); markDirty(); redraw(); } }) : h('input', { class: 'input', value: val || '', placeholder: ph, oninput: (e) => { set(e.target.value); markDirty(); redraw(); } }));
+    const imgs = pitchImages();
+    root.append(h('div', { class: 'pitch' },
+      h('aside', { class: 'pitch-side' },
+        h('p', { class: 'muted small' }, kind === 'deck' ? 'A short deck to send with the script, or to talk through in a meeting. Logline, synopsis, comps and your bio come from the Submission package.' : 'The look of the film: mood boards, characters and locations with their photos.'),
+        field('Tagline', pt.tagline, (v) => { pt.tagline = v; }, 'One line on the poster'),
+        kind === 'deck' ? [
+          field('Logline', state.project.logline, (v) => { state.project.logline = v; }, 'The story in one sentence', 3),
+          field('Comparable titles', s.comps, (v) => { s.comps = v; }, '“Aftersun meets Local Hero”'),
+          field('Why this story, why now', pt.whyNow, (v) => { pt.whyNow = v; }, 'Why does it matter, and why are you the one to tell it?', 4),
+          field('Where it is now', pt.status, (v) => { pt.status = v; }, 'e.g. Second draft, looking for a producer'),
+          field('Budget', pt.budget, (v) => { pt.budget = v; }, 'e.g. Low budget, about €250,000'),
+        ] : null,
+        imgs.length ? h('div', {}, h('span', { class: 'lbl' }, 'Cover picture'), h('div', { class: 'pitch-covers' }, imgs.slice(0, 24).map((x) => h('button', { class: 'pitch-cover' + ((pt.cover || imgs[0].src) === x.src ? ' on' : ''), title: x.caption || x.from, onclick: () => { pt.cover = x.src; markDirty(); renderView(); } }, h('img', { src: x.src, alt: '' }))))) : null,
+        h('div', {}, h('span', { class: 'lbl' }, 'Slides'), all.map((x) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !pt.hidden[kind + ':' + x.id], onchange: (e) => { if (e.target.checked) delete pt.hidden[kind + ':' + x.id]; else pt.hidden[kind + ':' + x.id] = true; markDirty(); renderView(); } }), ' ' + x.title)))),
+      h('div', { class: 'pitch-slides' }, pitchSlides(kind).map((x, i) => h('div', { class: 'pslide-wrap' }, h('div', { class: 'pslide-no muted small' }, (i + 1) + ' · ' + x.title), x.node)))));
+  }
+  function printPitch() {
+    const kind = state.pitchTab || 'deck';
+    printNodes('print-pitch', pitchSlides(kind).map((x) => x.node), { landscape: true, title: safeName(subFacts().title + (kind === 'deck' ? ' - pitch deck' : ' - lookbook')) });
+  }
+
+  // ---------- ideas: for this project, and an idea box for any story ----------
+  let ideaBox = { id: 'ideabox', title: 'Idea box', modified: null, ideas: [] };
+  const firstWords = (t) => String(t || '').trim().split(/\s+/).slice(0, 8).join(' ').slice(0, 60) || 'Idea';
+  const saveIdeaBox = () => { ideaBox.modified = new Date().toISOString(); idb.set('scriptdesk.ideabox', ideaBox).catch(() => toast('This browser could not keep the idea box.')); syncIdeaBoxSoon(); };
+  const syncIdeaBoxSoon = debounce(() => syncIdeaBox(true), 4000);
+  // the idea box keeps itself in step with GitHub (folder ideas/), quietly
+  let ideaSyncing = false;
+  async function syncIdeaBox(quiet) {
+    if (ideaSyncing || !SD.sync.creds() || !navigator.onLine) return;
+    ideaSyncing = true;
+    try {
+      const rec = SD.sync.record('ideas');
+      const st = await SD.sync.check(ideaBox, 'ideas');
+      if (st.remoteExists && (st.changed || !rec)) {
+        const r = await SD.sync.pull('ideas', rec ? ideaBox : null, { ideas: true, resolve: async (l) => Object.fromEntries(l.map((x) => [x.id, 'mine'])) });
+        if (r) {
+          // a first sync on this device: keep the ideas written here too
+          if (!rec) { const have = new Set(r.obj.ideas.map((x) => x.id)); r.obj.ideas.push(...ideaBox.ideas.filter((x) => !have.has(x.id))); }
+          ideaBox = Object.assign({ id: 'ideabox', title: 'Idea box' }, r.obj, { ideas: r.obj.ideas || [] });
+          idb.set('scriptdesk.ideabox', ideaBox).catch(() => {});
+          if (!r.merged && rec) SD.sync.markSynced('ideas', ideaBox);
+        }
+      }
+      const rec2 = SD.sync.record('ideas');
+      if (!rec2 || rec2.modified !== ideaBox.modified) {
+        const res = await SD.sync.push(ideaBox, 'ideas', { ideas: true, force: !st.remoteExists, resolve: async (l) => Object.fromEntries(l.map((x) => [x.id, 'mine'])) });
+        if (res && res.merged) { ideaBox = Object.assign({ id: 'ideabox', title: 'Idea box' }, res.merged); idb.set('scriptdesk.ideabox', ideaBox).catch(() => {}); SD.sync.markSynced('ideas', ideaBox); }
+      }
+      if (isIdeas() && (state.ideasTab || 'project') === 'box' && !document.querySelector('.idea-card textarea:focus')) renderView();
+    } catch (e) { if (!quiet) toast('Idea box: ' + e.message); } finally { ideaSyncing = false; }
+  }
+
+  async function captureIdea(preset) {
+    let where = preset || (state.project && !isEmptyProject(state.project) ? 'project' : 'box');
+    const ta = h('textarea', { class: 'input idea-input', rows: 6, placeholder: 'What if…' });
+    const tags = h('input', { class: 'input', placeholder: 'Tags (optional): character, twist, setting…' });
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null;
+    const mic = SR ? h('button', { class: 'btn small idea-mic', type: 'button', onclick: () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.lang = navigator.language || 'en-US';
+      rec.continuous = true; rec.interimResults = true;
+      const before = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+      let said = '';
+      rec.onresult = (e) => { let fin = '', tmp = ''; for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript)); said = fin; ta.value = before + fin + tmp; };
+      rec.onend = () => { rec = null; mic.classList.remove('on'); mic.textContent = '🎤 Dictate'; ta.value = before + said; };
+      rec.onerror = (e) => { if (e.error === 'not-allowed') toast('The browser did not allow the microphone.'); };
+      rec.start();
+      mic.classList.add('on'); mic.textContent = '■ Stop';
+    } }, '🎤 Dictate') : null;
+    const seg = h('div', { class: 'seg' }, [['project', 'For “' + (state.project.title || 'this project') + '”'], ['box', 'For any story (idea box)']].map(([k, l]) => h('button', { type: 'button', class: 'seg-btn' + (where === k ? ' on' : ''), onclick: (e) => { where = k; seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ta.closest('.modal').querySelector('.btn.primary').click(); } });
+    const ok = await modal({ title: '💡 An idea', body: h('div', { class: 'idea-capture' }, ta, h('div', { class: 'row-gap' }, mic, h('span', { class: 'muted small' }, 'Ctrl+Enter saves')), tags, seg), buttons: [{ label: 'Cancel', value: false }, { label: 'Save idea', value: true, primary: true }] });
+    if (rec) rec.stop();
+    const text = ta.value.trim();
+    if (!ok || !text) return;
+    const idea = { id: SD.uid(), name: firstWords(text), text, tags: tags.value.trim(), at: new Date().toISOString() };
+    if (where === 'project') { state.project.ideas = state.project.ideas || []; state.project.ideas.unshift(idea); markDirty(); renderDocList(); }
+    else { idea.from = state.project.title; ideaBox.ideas.unshift(idea); saveIdeaBox(); }
+    if (isIdeas()) renderView();
+    toastAction(where === 'project' ? 'Idea saved in this project.' : 'Idea saved in the idea box.', 'Show', () => { state.ideasTab = where; selectDoc('__ideas'); });
+  }
+
+  function renderIdeas(root) {
+    const box = (state.ideasTab || 'project') === 'box';
+    const list = box ? ideaBox.ideas : (state.project.ideas = state.project.ideas || []);
+    const changed = () => { if (box) saveIdeaBox(); else { markDirty(); renderDocList(); } };
+    state.ideaShow = state.ideaShow || 'open';
+    state.ideaQ = state.ideaQ || '';
+    const q = state.ideaQ.trim().toLowerCase();
+    const shown = list.filter((x) => (state.ideaShow === 'all' || (state.ideaShow === 'used' ? x.used : !x.used)) && (!q || (x.text + ' ' + (x.tags || '')).toLowerCase().includes(q)));
+    const card = (x) => h('div', { class: 'idea-card' + (x.used ? ' used' : '') },
+      autoGrow(h('textarea', { class: 'idea-text', rows: 2, value: x.text, oninput: (e) => { x.text = e.target.value; x.name = firstWords(x.text); changed(); } })),
+      h('div', { class: 'idea-meta' },
+        h('input', { class: 'idea-tags', value: x.tags || '', placeholder: '+ tags', oninput: (e) => { x.tags = e.target.value; changed(); } }),
+        h('span', { class: 'muted small' }, ago(x.at) + (box && x.from ? ' · while working on “' + x.from + '”' : '') + (x.used ? ' · ✓ ' + (x.usedIn ? 'used in “' + x.usedIn + '”' : 'used') : '')),
+        h('div', { class: 'idea-actions' },
+          box ? h('button', { class: 'btn ghost small', title: 'Start a new project from this idea', onclick: async () => {
+            if (!(await confirmDiscard('Start a new project from this idea?'))) return;
+            const p = SD.newProject();
+            p.title = firstWords(x.text).replace(/[.!?,;:]+$/, '');
+            const n = SD.newNote('The idea'); n.html = SD.textToHtml(x.text); n.text = x.text;
+            p.documents.push(n);
+            p.ideas = [Object.assign({}, x, { id: SD.uid() })];
+            x.used = true; x.usedIn = p.title; saveIdeaBox();
+            setProject(p);
+            toast('New project “' + p.title + '” — the idea is in its notes.');
+          } }, '✦ New project') : null,
+          box ? h('button', { class: 'btn ghost small', title: 'Copy it into the ideas of “' + state.project.title + '”', onclick: () => { state.project.ideas = state.project.ideas || []; state.project.ideas.unshift(Object.assign({}, x, { id: SD.uid(), used: false })); x.used = true; x.usedIn = state.project.title; markDirty(); saveIdeaBox(); renderView(); renderDocList(); toast('Copied into “' + state.project.title + '”.'); } }, '→ This project')
+            : h('button', { class: 'btn ghost small', title: 'Make a note from this idea', onclick: () => { const n = SD.newNote(firstWords(x.text)); n.html = SD.textToHtml(x.text); n.text = x.text; state.project.documents.push(n); x.used = true; x.usedIn = 'a note'; markDirty(); renderDocList(); selectDoc(n.id); } }, '→ Note'),
+          box ? null : h('button', { class: 'btn ghost small', title: 'Move it to the idea box, for another story', onclick: () => { ideaBox.ideas.unshift(Object.assign({}, x, { from: state.project.title })); list.splice(list.indexOf(x), 1); markDirty(); saveIdeaBox(); renderView(); renderDocList(); } }, '→ Idea box'),
+          h('button', { class: 'btn ghost small', onclick: () => { x.used = !x.used; changed(); renderView(); } }, x.used ? 'Not used' : '✓ Used'),
+          h('button', { class: 'icon-btn', title: 'Delete', 'aria-label': 'Delete idea', onclick: () => { list.splice(list.indexOf(x), 1); changed(); renderView(); } }, '×'))));
+    root.append(h('div', { class: 'ideas' },
+      h('p', { class: 'muted small' }, box ? 'Ideas for any story — kept outside your projects, on every device you sync. When you have time for something new, start here.' : 'Ideas for “' + state.project.title + '”: a scene, a line, a twist. Turn one into a note when you are ready for it.'),
+      h('div', { class: 'row-gap' },
+        h('button', { class: 'btn primary small', onclick: () => captureIdea(box ? 'box' : 'project') }, '💡 New idea'),
+        h('input', { class: 'input small', type: 'search', placeholder: 'Search ideas and tags…', value: state.ideaQ, oninput: debounce((e) => { state.ideaQ = e.target.value; renderView(); setTimeout(() => { const i = document.querySelector('.ideas input[type=search]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }, 250) }),
+        h('select', { class: 'select small', onchange: (e) => { state.ideaShow = e.target.value; renderView(); } }, [['open', 'Not used yet'], ['used', 'Used'], ['all', 'All']].map(([k, l]) => h('option', { value: k, selected: state.ideaShow === k }, l))),
+        box && !SD.sync.creds() ? h('span', { class: 'muted small' }, 'Connect GitHub (☁) to have the idea box on all your devices.') : null),
+      shown.length ? h('div', { class: 'idea-list' }, shown.map(card)) : h('p', { class: 'muted' }, list.length ? 'No ideas match.' : 'No ideas yet. Press 💡 at the top — on any page, on any device.')));
+  }
+
+  // ---------- activity: what was edited, when ----------
+  function renderActivity(root) {
+    const p = state.project;
+    const log = Array.isArray(p.activity) ? p.activity : [];
+    const docById = (id) => p.documents.find((d) => d.id === id);
+    const icon = (x) => (x.kind === 'scene' ? '🎬' : x.kind === 'item' ? '🗂' : (() => { const d = docById(x.id); return d ? (SD.KINDS[d.kind] ? SD.KINDS[d.kind].icon : d.kind === 'note' ? '📝' : d.kind === 'script' ? SD.SCRIPT_TYPES[d.scriptType].icon : '📄') : '📄'; })());
+    const exists = (x) => (x.kind === 'item' ? !!catalogById(x.id) : x.kind === 'scene' ? !!(docById(x.doc) && docById(x.doc).elements.some((e) => e.id === x.id)) : !!docById(x.id));
+    const open = (x) => () => { if (x.kind === 'item') openCatalogItem(x.id); else if (x.kind === 'scene') SD.ui.goToScene(x.doc, x.id); else selectDoc(x.id); };
+    const nameOf = (x) => (x.kind === 'item' ? (catalogById(x.id) || x).name : x.kind === 'scene' ? (() => { const d = docById(x.doc); const sc = d && SD.getScenes(d).find((s) => s.id === x.id); return sc ? `Sc ${sc.number} · ${(sc.el.text || 'Untitled').toUpperCase()}` : x.name; })() : (docById(x.id) || x).name);
+    const where = (x) => (x.kind === 'scene' ? (docById(x.doc) || {}).name || '' : x.kind === 'item' ? SD.categoryById(x.cat || (catalogById(x.id) || {}).category).one : '');
+    const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const dayOf = (iso) => { const d = new Date(iso); const today = new Date(); const y = new Date(); y.setDate(today.getDate() - 1); return d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }); };
+    const row = (x, right) => h('button', { class: 'act-row' + (exists(x) ? '' : ' gone'), onclick: exists(x) ? open(x) : null, title: exists(x) ? 'Open' : 'This was deleted' },
+      h('span', { class: 'act-icon' }, icon(x)), h('span', { class: 'act-name' }, nameOf(x)), h('span', { class: 'muted small act-where' }, where(x)), h('span', { class: 'muted small act-time' }, right));
+    if ((state.actTab || 'log') === 'log') {
+      const days = new Map();
+      for (const x of log) { const k = dayOf(x.t); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
+      root.append(h('div', { class: 'act' },
+        h('p', { class: 'muted small' }, 'Everything you edited in this project, newest first — scripts, scenes, notes, boards and catalog pages. Edits a few minutes apart count as one session.'),
+        log.length ? [...days.entries()].slice(0, 120).map(([day, xs]) => h('section', { class: 'act-day' }, h('h3', {}, day),
+          xs.map((x) => row(x, (x.from && x.from.slice(0, 16) !== x.t.slice(0, 16) ? time(x.from) + '–' : '') + time(x.t) + (x.n > 1 ? ' · ' + x.n + ' edits' : '')))))
+          : h('p', { class: 'muted' }, 'Nothing yet. From now on, every edit shows up here.')));
+      return;
+    }
+    // everything, with the last time it was edited — oldest first finds what you have not touched in a while
+    const last = new Map();
+    for (const x of log) if (!last.has(x.id)) last.set(x.id, x);
+    const all = [
+      ...p.documents.map((d) => ({ id: d.id, kind: 'doc', name: d.name, t: (last.get(d.id) || {}).t || d.modified || null })),
+      ...p.catalog.map((c) => ({ id: c.id, kind: 'item', name: c.name, cat: c.category, t: (last.get(c.id) || {}).t || c.modified || null })),
+      ...p.documents.filter((d) => d.kind === 'script').flatMap((d) => SD.getScenes(d).map((sc) => ({ id: sc.id, kind: 'scene', doc: d.id, name: sc.el.text, t: (last.get(sc.id) || {}).t || null }))),
+    ];
+    state.actSort = state.actSort || 'old';
+    state.actKind = state.actKind || 'all';
+    const shown = all.filter((x) => state.actKind === 'all' || x.kind === state.actKind).sort((a, b) => (state.actSort === 'old' ? (a.t || '').localeCompare(b.t || '') : (b.t || '').localeCompare(a.t || '')));
+    root.append(h('div', { class: 'act' },
+      h('div', { class: 'row-gap' },
+        h('select', { class: 'select small', onchange: (e) => { state.actKind = e.target.value; renderView(); } }, [['all', 'Everything'], ['doc', 'Documents'], ['scene', 'Scenes'], ['item', 'Catalog']].map(([k, l]) => h('option', { value: k, selected: state.actKind === k }, l))),
+        h('select', { class: 'select small', onchange: (e) => { state.actSort = e.target.value; renderView(); } }, [['old', 'Longest ago first'], ['new', 'Most recent first']].map(([k, l]) => h('option', { value: k, selected: state.actSort === k }, l)))),
+      h('div', { class: 'act-list' }, shown.map((x) => row(x, x.t ? ago(x.t) : 'not since tracking began')))));
+  }
+
   // ---------- [[links]] in notes ----------
   const linkName = (t) => String(t || '').replace(/^\[\[|\]\]$/g, '').split('|')[0].trim();
   function followLink(text) {
     const name = linkName(text);
     const r = SD.resolveLink(state.project, name);
     if (!r) { SD.createLinked(name); return; }
-    if (r.type === 'item') openCatalogItem(r.item.id); else selectDoc(r.doc.id);
+    if (r.type === 'item') openCatalogItem(r.item.id); else if (r.type === 'world') SD.worldUI.open(r.page.id); else selectDoc(r.doc.id);
   }
   // show every [[link]] in a note as a link
   function decorateLinks(ed) {
@@ -2238,11 +2604,17 @@
   function noteBacklinks(d) {
     const back = SD.backlinks(state.project, d);
     const links = SD.wikiLinks(d.text);
+    const facts = SD.world.canonFor(links.map((n) => SD.world.pageByName(n)).filter(Boolean).map((x) => x.id));
     if (!back.length && !links.length) return h('p', { class: 'muted small note-links-help' }, 'Tip: type [[ to link to a character, place, note or anything in the catalog. Links show up in the Connections graph.');
     const chip = (label, go) => h('button', { class: 'chip link', onclick: go }, label);
     return h('div', { class: 'note-links' },
       back.length ? h('div', {}, h('span', { class: 'lbl' }, 'Linked from'), h('div', { class: 'chips' }, back.map((b) => (b.type === 'doc' ? chip('📝 ' + b.doc.name, () => selectDoc(b.doc.id)) : b.type === 'scene' ? chip('🎬 Sc ' + b.scene.number + ' ' + (b.scene.el.text || '').toUpperCase(), () => SD.ui.goToScene(b.doc.id, b.scene.id)) : chip(b.item.name, () => openCatalogItem(b.item.id)))))) : null,
-      h('button', { class: 'btn ghost small', onclick: () => SD.showInGraph(d.id) }, '🧠 Show in the graph'));
+      h('button', { class: 'btn ghost small', onclick: () => SD.showInGraph(d.id) }, '🧠 Show in the graph'),
+      facts.length ? canonBox(facts) : null);
+  }
+  // canon facts of the world, as a reminder
+  function canonBox(facts) {
+    return h('div', { class: 'canon-box' }, h('div', { class: 'lbl' }, '✦ World canon'), h('ul', {}, facts.map((c) => h('li', {}, c.text))));
   }
 
   // the paragraph, heading or list item the cursor is in
@@ -2396,6 +2768,7 @@
       item = SD.findCatalogItem(state.project, create.category, create.name);
       if (!item) {
         item = SD.newCatalogItem(create.category, create.name);
+        SD.world.autoLink(item);
         state.project.catalog.push(item);
         markDirty();
       }
@@ -2511,8 +2884,8 @@
       for (const d of p.documents) {
         if (d.kind !== 'script') continue;
         for (const e of d.elements) {
-          if (e.type === 'character') { const n = SD.charName(e.text); if (n && !SD.findCatalogItem(p, 'character', n)) { p.catalog.push(SD.newCatalogItem('character', n)); added++; } }
-          if (e.type === 'scene' && d.scriptType !== 'comic') { const l = SD.parseSceneHeading(e.text).location; if (l && !SD.findCatalogItem(p, 'location', l)) { p.catalog.push(SD.newCatalogItem('location', l)); added++; } }
+          if (e.type === 'character') { const n = SD.charName(e.text); if (n && !SD.findCatalogItem(p, 'character', n)) { const it = SD.newCatalogItem('character', n); SD.world.autoLink(it); p.catalog.push(it); added++; } }
+          if (e.type === 'scene' && d.scriptType !== 'comic') { const l = SD.parseSceneHeading(e.text).location; if (l && !SD.findCatalogItem(p, 'location', l)) { const it = SD.newCatalogItem('location', l); SD.world.autoLink(it); p.catalog.push(it); added++; } }
         }
       }
       if (added) markDirty();
@@ -2586,7 +2959,9 @@
     };
 
     const filled = (sec) => sec.fields.filter((f) => (f.type === 'link' ? SD.linkIds(c, f.key).length : c.fields[f.key] && typeof c.fields[f.key] === 'object' ? Object.keys(c.fields[f.key]).length : String(c.fields[f.key] || '').trim())).length;
-    const sections = SD.formFor(c.category).map((sec, i) => {
+    const base = SD.world.baseOf(c);
+    const sharedKeys = base ? SD.WORLD_SHARED[c.category] : null;
+    const sections = SD.formFor(c.category).map((sec) => (sharedKeys ? Object.assign({}, sec, { fields: sec.fields.filter((f) => !sharedKeys.has(f.key)) }) : sec)).filter((sec) => sec.fields.length).map((sec, i) => {
       const n = filled(sec);
       const det = h('details', { class: 'fsection', open: i === 0 || n > 0 || state.openSections?.has(c.category + sec.title) },
         h('summary', {}, sec.title, n ? h('span', { class: 'fcount' }, n + '/' + sec.fields.length) : null),
@@ -2724,6 +3099,7 @@
         h('label', { class: 'lbl' }, 'Tags'),
         h('input', { class: 'input', placeholder: 'Searchable keywords', value: c.tags, oninput: (e) => { c.tags = e.target.value; changed(); } })),
       inverse.length ? h('details', { class: 'fsection', open: true }, h('summary', {}, 'Linked'), h('div', { class: 'fgrid' }, inverse)) : null,
+      worldBlock(c, base, cb),
       sections,
       costumePlotSection(c),
       statesSection(c),
@@ -2732,6 +3108,39 @@
       discoverSection(c),
       media,
       custom);
+  }
+
+  // a character or location based on a page of the world
+  function worldBlock(c, base, cb) {
+    const type = SD.WORLD_PAGE_FOR[c.category];
+    const w = SD.world.current();
+    if (!type || !state.project.world) return null;
+    if (c.worldRef && !base) return h('div', { class: 'fsection plain world-block' }, h('p', { class: 'muted small' }, '🌍 Based on a page of the world “' + state.project.world.title + '”, which is not on this device. Open the World in the sidebar to get it.'));
+    if (!w) return null;
+    if (base) {
+      const t = SD.worldType(base.type);
+      const shared = t.fields.filter((f) => SD.WORLD_SHARED[c.category].has(f.key) && String(base.fields[f.key] || '').trim());
+      return h('details', { class: 'fsection world-block', open: true },
+        h('summary', {}, '🌍 From the world: ' + (base.name || 'Untitled'), h('span', { class: 'fcount' }, w.title)),
+        h('div', { class: 'fbody' },
+          h('p', { class: 'muted small' }, 'Who ' + (c.category === 'character' ? 'they are' : 'this place is') + ' in every story of “' + w.title + '”. Edit it in the world; this page holds what is special to this project.'),
+          shared.length ? h('dl', { class: 'world-dl' }, shared.map((f) => [h('dt', {}, f.label), h('dd', {}, base.fields[f.key])])) : h('p', { class: 'muted small' }, 'The world page has no details yet.'),
+          base.text ? h('p', { class: 'small world-excerpt' }, base.text.length > 280 ? base.text.slice(0, 280) + '…' : base.text) : null,
+          (() => { const f = SD.world.canonFor([base.id]); return f.length ? canonBox(f) : null; })(),
+          h('div', { class: 'row-gap' },
+            h('button', { class: 'btn small', onclick: () => SD.worldUI.open(base.id) }, 'Edit in the world'),
+            h('button', { class: 'btn ghost small', title: 'This project stops using the world page. The world keeps it.', onclick: () => { delete c.worldRef; markDirty(); cb.onStructure(); } }, 'Unlink'))));
+    }
+    const pagesOfType = w.pages.filter((x) => x.type === type);
+    return h('div', { class: 'fsection plain world-block offer' },
+      h('p', { class: 'small' }, '🌍 Will ' + (c.name || 'this') + ' appear in other stories of “' + w.title + '”? Move the details that stay the same — ' + (c.category === 'character' ? 'looks, personality, past' : 'meaning, power, the senses') + ' — to the world, and write them only once.'),
+      h('div', { class: 'row-gap' },
+        h('button', { class: 'btn small', onclick: async () => {
+          const ok = await modal({ title: 'Move “' + c.name + '” to the world?', body: 'The details that stay the same in every story move to a page in “' + w.title + '”. What is special to this project — wants, stakes, costumes, scenes, the actor — stays here.', buttons: [{ label: 'Cancel', value: false }, { label: 'Move to the world', value: true, primary: true }] });
+          if (!ok) return;
+          SD.world.moveToWorld(c); markDirty(); cb.onStructure(); toast('“' + c.name + '” is now in the world.');
+        } }, 'Move to the world'),
+        pagesOfType.length ? h('select', { class: 'select small', onchange: (e) => { if (!e.target.value) return; c.worldRef = e.target.value; markDirty(); cb.onStructure(); } }, h('option', { value: '' }, 'Or base on a page…'), pagesOfType.map((x) => h('option', { value: x.id }, x.name || 'Untitled'))) : null));
   }
 
   function linkChip(x, onRemove) {
@@ -2800,6 +3209,8 @@
     }
     const sts = SD.itemStates(c).map((st, k) => { const l = st.from ? SD.findScene(state.project, st.from) : null; return [`${k + 1}. ${st.label || 'State'}`, (l ? 'from scene ' + l.scene.number : 'from the start') + (st.note ? ' — ' + st.note : '')]; });
     if (sts.length) out.push(['Changes through the story', sts]);
+    const wb = SD.world.baseOf(c);
+    if (wb) { const rows = SD.worldType(wb.type).fields.filter((f) => typeof wb.fields[f.key] === 'string' && wb.fields[f.key].trim()).map((f) => [f.label, wb.fields[f.key]]); if (wb.text) rows.push(['About', wb.text]); if (rows.length) out.unshift(['From the world', rows]); }
     const asked = (c.interview || []).filter((x) => (x.a || '').trim()).map((x) => [x.q, x.a]);
     if (asked.length) out.push(['Interview', asked]);
     const custom = c.custom.filter((x) => (x.value || '').trim()).map((x) => [x.label || 'Note', x.value]);
@@ -2915,6 +3326,10 @@
     const bar = $('#status-left');
     const d = currentDoc();
     if (isSubmit()) { bar.textContent = 'Submission package  ·  saved with the project'; return; }
+    if (isWorld()) { bar.textContent = SD.worldUI.status(); return; }
+    if (isPitch()) { bar.textContent = 'Pitch  ·  built from your project — logline, synopsis, characters, mood boards and the world  ·  Print / Save as PDF for a landscape deck'; return; }
+    if (isIdeas()) { bar.textContent = (state.ideasTab || 'project') === 'box' ? `Idea box  ·  ${ideaBox.ideas.length} ideas for any story  ·  kept in this browser${SD.sync.creds() ? ' and on GitHub (ideas/)' : ''}` : `Ideas  ·  ${(state.project.ideas || []).length} ideas for this project`; return; }
+    if (isActivity()) { bar.textContent = 'Activity  ·  what you edited, and when  ·  saved with the project'; return; }
     if (isHome()) { bar.textContent = `${state.project.documents.length} documents  ·  ${state.project.catalog.length} catalog items  ·  Ctrl+Shift+F searches everything`; return; }
     if (!d || isCatalog()) { bar.textContent = isCatalog() ? `${state.project.catalog.length} catalog items` : ''; return; }
     if (d.kind === 'note') { bar.textContent = `Notes · ${((d.text || '').match(/\S+/g) || []).length.toLocaleString()} words`; return; }
@@ -2972,7 +3387,9 @@
   async function saveProject(saveAs = false) {
     syncEditor();
     state.project.modified = new Date().toISOString();
-    const data = JSON.stringify(state.project, null, 1);
+    // the file carries a copy of its world, so it opens anywhere
+    const wcopy = state.project.world && SD.world.lib.get(state.project.world.id);
+    const data = JSON.stringify(wcopy ? Object.assign({}, state.project, { worldCopy: wcopy }) : state.project, null, 1);
     const suggested = state.fileName && /\.(scriptdesk|json)$/i.test(state.fileName) ? state.fileName : safeName(state.project.title) + SD.FILE_EXT;
     try {
       if (!saveAs && state.fileHandle) {
@@ -3034,7 +3451,7 @@
     toast('New project created.');
   }
 
-  const OPEN_EXTS = ['.scriptdesk', '.json', '.celtx', '.fountain', '.spmd', '.txt', '.fdx'];
+  const OPEN_EXTS = ['.scriptworld', '.scriptdesk', '.json', '.celtx', '.fountain', '.spmd', '.txt', '.fdx'];
 
   async function openDialog() {
     if (window.showOpenFilePicker) {
@@ -3084,6 +3501,8 @@
         let data;
         try { data = JSON.parse(await file.text()); } catch (e) { throw new Error('This file is not a Scriptdesk project.'); }
         if (data && data.app === 'scriptdesk-review-comments') { await importReview(data, name); return; }
+        if (data && data.app === 'scriptdesk-world') { const w = SD.worldUI.importText(JSON.stringify(data)); SD.worldUI.openWorld(w.id); toast('Opened the world “' + w.title + '”.'); return; }
+        if (data && data.worldCopy) { SD.world.absorb(data.worldCopy); delete data.worldCopy; }
         const p = SD.migrate(data);
         if (!(await confirmDiscard('Open “' + name + '” anyway?'))) return;
         setProject(p, { fileHandle: handle || null, fileName: name });
@@ -3383,6 +3802,7 @@
       'review-copy': makeReviewCopy,
       'export-pdf': () => exportPDF(),
       submission: () => selectDoc('__submit'),
+      pitch: () => { state.pitchTab = 'deck'; selectDoc('__pitch'); },
       palette: () => openPalette(),
       'add-folder': () => addFolder(),
       example: (a) => openExample(a.dataset.file, a.dataset.name),
@@ -3401,8 +3821,11 @@
       'toggle-sidebar': () => document.body.classList.toggle('show-sidebar'),
       sync: (a) => syncMenu(a),
       'sync-open': () => openFromGitHub(),
+      idea: () => captureIdea(),
+      worlds: () => SD.worldUI.chooser('open'),
     };
     actionsRun = (k) => { const f = actions[k]; if (f) f(); };
+    addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); captureIdea(); } });
     // Ctrl (Cmd) held: [[links]] in notes look clickable
     const ctrlDown = (e) => document.body.classList.toggle('ctrl-down', e.ctrlKey || e.metaKey);
     addEventListener('keydown', ctrlDown); addEventListener('keyup', ctrlDown); addEventListener('blur', () => document.body.classList.remove('ctrl-down'));
@@ -4877,7 +5300,7 @@
         tile(p.catalog.length, 'Catalog items', null, () => selectDoc('__catalog'))),
       h('div', { class: 'home-grid' },
         sec('Needs attention', todo.length ? h('div', { class: 'home-todos' }, todo) : h('p', { class: 'muted small' }, 'Nothing waiting. 🎉')),
-        sec('Recently changed', recent.length ? h('div', { class: 'home-list' }, recent.map((d) => h('button', { class: 'home-doc', onclick: () => selectDoc(d.id) }, h('span', {}, icon(d)), h('span', { class: 'home-doc-name' }, d.name), h('span', { class: 'muted small' }, ago(d.modified))))) : h('p', { class: 'muted small' }, 'Documents you change show up here.')),
+        sec(h('span', {}, 'Recently changed ', h('button', { class: 'linklike small', onclick: () => selectDoc('__activity') }, 'All activity →')), recent.length ? h('div', { class: 'home-list' }, recent.map((d) => h('button', { class: 'home-doc', onclick: () => selectDoc(d.id) }, h('span', {}, icon(d)), h('span', { class: 'home-doc-name' }, d.name), h('span', { class: 'muted small' }, ago(d.modified))))) : h('p', { class: 'muted small' }, 'Documents you change show up here.')),
         sec('Cast', cast.length ? h('div', { class: 'home-list' }, cast.map((c) => { const it = SD.findCatalogItem(p, 'character', c.name); const actor = it && it.links && it.links.playedBy && p.catalog.find((x) => x.id === it.links.playedBy); return h('div', { class: 'home-cast' }, h('button', { class: 'linklike', onclick: () => openCatalogItem(it ? it.id : null, { category: 'character', name: c.name }) }, c.name), h('span', { class: 'muted small' }, `${c.speeches} speeches${actor ? ' · ' + actor.name : ''}`), h('button', { class: 'btn ghost small', title: 'Voice check', onclick: () => voiceCheck(c.name) }, '🗣')); })) : h('p', { class: 'muted small' }, 'Characters appear once your script has dialogue.')),
         sec('Tension', curve ? [curve, h('p', { class: 'muted small' }, `“${main.name}”: the temperature of each scene, start to end.`)] : h('p', { class: 'muted small' }, 'Give scenes a temperature in the scene panel to see the shape of the story here.')),
         sec('Documents', h('div', { class: 'home-list' }, p.documents.map((d) => h('button', { class: 'home-doc', onclick: () => selectDoc(d.id) }, h('span', {}, icon(d)), h('span', { class: 'home-doc-name' }, d.name), h('span', { class: 'muted small' }, d.kind === 'script' ? SD.SCRIPT_TYPES[d.scriptType].label : (SD.KINDS[d.kind] || {}).label || (d.kind === 'note' ? 'Notes' : d.kind === 'storyline' ? 'Storyline' : 'Storyboard')))))))));
@@ -5081,6 +5504,14 @@
     c('Go', 'Home', () => selectDoc('__home'));
     c('Go', 'Master Catalog', () => selectDoc('__catalog'));
     c('Go', 'Search everything…', () => openSearch(), 'Ctrl+Shift+F');
+    c('Go', 'Activity — what I edited, and when', () => selectDoc('__activity'));
+    c('File', 'Pitch deck…', () => { state.pitchTab = 'deck'; selectDoc('__pitch'); });
+    c('File', 'Lookbook…', () => { state.pitchTab = 'look'; selectDoc('__pitch'); });
+    c('Add', 'Capture an idea…', () => captureIdea(), 'Ctrl+Alt+I');
+    c('Go', 'Ideas for this project', () => { state.ideasTab = 'project'; selectDoc('__ideas'); });
+    c('Go', 'Idea box — ideas for any story', () => { state.ideasTab = 'box'; selectDoc('__ideas'); syncIdeaBox(); });
+    c('Go', 'World', () => (state.project.world ? SD.worldUI.open() : SD.worldUI.chooser('connect')));
+    c('File', 'Worlds… (open one on its own)', () => SD.worldUI.chooser('open'));
     c('Go', 'Connections graph', () => { const g = state.project.documents.find((x) => x.kind === 'graph'); if (g) selectDoc(g.id); else addDoc('graph'); });
     c('Tools', 'Writing goals & sprint timer', () => openGoals());
     c('Tools', 'Settings', () => actionsRun('settings'));
@@ -5516,6 +5947,10 @@
   // submission package: script, sample pages, one-sheet, synopsis, character bios, query letter
   // =====================================================================
   const isSubmit = () => state.docId === '__submit';
+  const isWorld = () => state.docId === '__world';
+  const isActivity = () => state.docId === '__activity';
+  const isIdeas = () => state.docId === '__ideas';
+  const isPitch = () => state.docId === '__pitch';
   const SUB_FORMATS = { screenplay: 'feature film', teleplay: 'TV pilot', sitcom: 'half-hour comedy pilot', stageplay: 'stage play', audioplay: 'audio drama', comic: 'comic book', av: 'video script' };
   function submission() {
     const p = state.project;
@@ -6090,7 +6525,13 @@
           h('button', { class: 'linklike', onclick: () => openCatalogItem(it.id) }, it.name), ': ',
           h('b', {}, at.state.label || 'state ' + (at.index + 1)),
           at.state.note ? h('span', { class: 'muted' }, ' — ' + at.state.note) : null))) : null,
-        !chars.length && !stated.length ? h('p', { class: 'muted small' }, 'Costumes appear here once characters speak in this scene.') : null);
+        !chars.length && !stated.length ? h('p', { class: 'muted small' }, 'Costumes appear here once characters speak in this scene.') : null,
+        (() => {
+          const loc = p.catalog.find((x) => x.category === 'location' && SD.locationMatches && SD.locationMatches(SD.parseSceneHeading(sc.el.text).location, x.name));
+          const ids = [...chars.map((x) => x.worldRef), loc && loc.worldRef, ...SD.wikiLinks((sc.el.synopsis || '') + ' ' + (sc.el.notes || '')).map((n) => { const pg = SD.world.pageByName(n); return pg && pg.id; })].filter(Boolean);
+          const facts = ids.length ? SD.world.canonFor(ids) : [];
+          return facts.length ? canonBox(facts) : null;
+        })());
     };
     draw();
     return box;
@@ -6138,17 +6579,22 @@
     const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
     return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(iso).toLocaleDateString();
   };
+  // what the ☁ button is about: the world when it is on screen, otherwise the project
+  const syncTarget = () => {
+    const w = isWorld() && SD.world.current();
+    return w ? { obj: w, folder: w.sync && w.sync.folder, world: true, name: 'world' } : { obj: state.project, folder: syncFolder(), world: false, name: 'project' };
+  };
   function renderSyncState() {
     const b = $('#sync-btn');
     if (!b || !state.project) return;
-    const c = SD.sync.creds(), folder = syncFolder();
+    const c = SD.sync.creds(), t = syncTarget(), folder = t.folder;
     const rec = c && folder ? SD.sync.record(folder) : null;
-    const ahead = rec && rec.modified !== state.project.modified;
+    const ahead = rec && rec.modified !== t.obj.modified;
     b.classList.toggle('ahead', !!ahead);
     b.classList.toggle('synced', !!rec && !ahead);
     b.querySelector('.sync-label').textContent = !c || !folder ? 'Sync' : !rec ? 'Push' : ahead ? 'Push' : 'Synced';
-    b.title = !c ? 'Keep this project in a private GitHub repository and open it on your other devices'
-      : !folder ? 'Push this project to GitHub (' + c.repo + ')'
+    b.title = !c ? 'Keep your projects and worlds in a private GitHub repository and open them on your other devices'
+      : !folder ? 'Push this ' + t.name + ' to GitHub (' + c.repo + ')'
         : !rec ? `Not on GitHub yet: push it to ${c.repo}/${folder}`
           : ahead ? `Changes on this device that are not on GitHub yet. Last synced ${ago(rec.at)}.` : `Same as GitHub (${c.repo}/${folder}), synced ${ago(rec.at)}.`;
   }
@@ -6156,6 +6602,17 @@
   function syncMenu(anchor) {
     const c = SD.sync.creds();
     if (!c) { connectGitHub().then((ok) => { if (ok && (isEmptyProject(state.project) || !syncFolder())) openFromGitHub(); }); return; }
+    if (syncTarget().world) {
+      const w = SD.world.current(), wf = w.sync && w.sync.folder;
+      popupMenu(anchor, [
+        { label: '⬆  Push the world' + (wf ? ' to GitHub' : ' to GitHub…'), run: () => syncWorldPush() },
+        wf ? { label: '⬇  Get the latest world from GitHub', run: () => syncWorldPull(wf) } : null,
+        '-',
+        { label: 'Open from GitHub…', run: () => openFromGitHub() },
+        { label: 'Sync settings…', run: () => connectGitHub() },
+      ].filter(Boolean));
+      return;
+    }
     const folder = syncFolder();
     const empty = isEmptyProject(state.project);
     popupMenu(anchor, [
@@ -6243,7 +6700,7 @@
     }
     syncEditor();
     const folder = syncFolder();
-    const res = await withSync('Pushing', () => SD.sync.push(state.project, folder, { force }));
+    const res = await withSync('Pushing', () => SD.sync.push(state.project, folder, { force, resolve: resolveConflicts }));
     if (!res) return;
     if (res.conflict) {
       const v = await modal({
@@ -6257,7 +6714,35 @@
       if (v === 'pull') return syncPull(true);
       return;
     }
+    if (res.merged) { applySynced(res.merged, folder, true); toast(`Merged with the changes from your other device and pushed — ${res.changed || 0} file${res.changed === 1 ? '' : 's'} changed.`); return; }
     toast(res.upToDate ? 'GitHub already has this version.' : `Pushed to GitHub — ${res.changed} file${res.changed === 1 ? '' : 's'} changed${res.removed ? ', ' + res.removed + ' removed' : ''}.`);
+  }
+
+  // the same document or catalog item changed on both devices: which one to keep?
+  async function resolveConflicts(list) {
+    const choice = {};
+    const kindOf = (cf) => (cf.key === 'documents' ? 'Document' : cf.key === 'catalog' ? SD.categoryById(cf.local.category).one : cf.key === 'pages' ? 'World page' : 'Item');
+    const rows = list.map((cf) => {
+      choice[cf.id] = 'both';
+      return h('div', { class: 'merge-row' },
+        h('div', {}, h('b', {}, cf.local.name || 'Untitled'), h('span', { class: 'muted small' }, ' · ' + kindOf(cf))),
+        h('select', { class: 'select small', onchange: (e) => { choice[cf.id] = e.target.value; } },
+          [['both', 'Keep both (the other one as a copy)'], ['mine', 'Keep this device’s version'], ['theirs', 'Keep the other device’s version']].map(([v, l]) => h('option', { value: v }, l))));
+    });
+    const ok = await modal({ title: 'Changed on both devices', body: h('div', { class: 'merge-list' }, h('p', { class: 'muted small' }, 'Everything else was merged on its own. These were changed both here and on your other device since the last sync — choose which to keep. “Keep both” adds the other version as a copy, so nothing is lost.'), rows), buttons: [{ label: 'Cancel', value: false }, { label: 'Merge', value: true, primary: true }] });
+    return ok ? choice : null;
+  }
+  // put a merged or pulled version in place, staying where you were
+  function applySynced(obj, folder, synced) {
+    const keep = { docId: state.docId, view: state.view, sel: state.catalogSel };
+    const proj = SD.migrate(obj);
+    proj.sync = { folder };
+    const handle = state.fileHandle, name = state.fileName;
+    setProject(proj, { fileHandle: handle, fileName: name });
+    if (keep.docId && (keep.docId.startsWith('__') || proj.documents.some((d) => d.id === keep.docId))) { state.docId = keep.docId; state.view = keep.view; state.catalogSel = keep.sel; state.editorStale = true; renderDocList(); renderView(); }
+    if (handle) { state.dirty = true; renderSaveState(); }
+    if (synced) SD.sync.markSynced(folder, state.project);
+    renderSyncState();
   }
 
   async function syncPull(sure) {
@@ -6269,16 +6754,17 @@
       if (!st) return;
       if (!st.remoteExists) { toast('This project is not on GitHub yet — push it first.'); return; }
       if (!st.never && !st.changed) { toast('You already have the latest version.'); return; }
-      if (st.localChanges && !st.never) {
+      const rec = SD.sync.record(folder);
+      if (st.localChanges && !st.never && !(rec && rec.files)) {
         const v = await modal({ title: 'Replace the changes on this device?', body: 'This device has changes that are not on GitHub, and GitHub has a newer version from another device. Getting the latest replaces the changes here.', buttons: [{ label: 'Cancel', value: null }, { label: 'Push mine instead…', value: 'push' }, { label: 'Get the latest', value: 'pull', danger: true }] });
         if (v === 'push') return syncPush();
         if (v !== 'pull') return;
       }
     }
-    const p = await withSync('Getting', () => SD.sync.pull(folder, state.project));
-    if (!p) return;
-    loadSynced(p, folder, true);
-    toast('Got the latest version from GitHub.');
+    const r = await withSync('Getting', () => SD.sync.pull(folder, state.project, { resolve: resolveConflicts }));
+    if (!r) return;
+    applySynced(r.obj, folder, !r.merged);
+    toast(r.merged ? 'Merged the latest from GitHub with your changes here. Push to share them.' : 'Got the latest version from GitHub.');
   }
 
   function loadSynced(p, folder, keepFile) {
@@ -6293,28 +6779,94 @@
 
   async function openFromGitHub() {
     if (!SD.sync.creds() && !(await connectGitHub())) return;
-    const folders = await withSync('Looking', () => SD.sync.folders());
-    if (!folders) return;
-    if (!folders.length) { modal({ title: 'Open from GitHub', body: 'There are no Scriptdesk projects in ' + SD.sync.creds().repo + ' yet. Open the project on the device that has it and press ☁ → Push.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
+    const all = await withSync('Looking', () => SD.sync.listAll());
+    if (!all) return;
+    if (!all.projects.length && !all.worlds.length) { modal({ title: 'Open from GitHub', body: 'There is nothing from Scriptdesk in ' + SD.sync.creds().repo + ' yet. Open a project on the device that has it and press ☁ → Push.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     let chosen = null;
-    const folder = await modal({ title: 'Open a project from GitHub', body: h('div', { class: 'sync-list' }, h('p', { class: 'muted small' }, SD.sync.creds().repo), folders.map((f) => h('button', { class: 'btn sync-pick', onclick: (e) => { chosen = f; e.target.closest('.modal').querySelector('.modal-actions .btn.primary').click(); } }, '📁 ' + f))), buttons: [{ label: 'Cancel', value: null }, { label: 'Open', value: () => chosen || folders[0], primary: true }] });
+    const pick = (f) => (e) => { chosen = f; e.target.closest('.modal').querySelector('.modal-actions .btn.primary').click(); };
+    const folder = await modal({ title: 'Open from GitHub', body: h('div', { class: 'sync-list' }, h('p', { class: 'muted small' }, SD.sync.creds().repo),
+      all.projects.length ? h('div', { class: 'lbl' }, 'Projects') : null, all.projects.map((f) => h('button', { class: 'btn sync-pick', onclick: pick(f) }, '📁 ' + f)),
+      all.worlds.length ? h('div', { class: 'lbl' }, 'Worlds') : null, all.worlds.map((f) => h('button', { class: 'btn sync-pick', onclick: pick(f) }, '🌍 ' + f.replace(/^worlds\//, '')))),
+    buttons: [{ label: 'Cancel', value: null }, { label: 'Open', value: () => chosen || all.projects[0] || all.worlds[0], primary: true }] });
     if (!folder) return;
+    if (folder.startsWith('worlds/')) { const w = await pullWorldFromGitHub(folder); if (w) SD.worldUI.openWorld(w.id); return; }
     if (!(await confirmDiscard(`Open “${folder}” from GitHub anyway?`))) return;
-    const p = await withSync('Getting', () => SD.sync.pull(folder, null));
-    if (!p) return;
-    loadSynced(p, folder, false);
+    const r = await withSync('Getting', () => SD.sync.pull(folder, null));
+    if (!r) return;
+    loadSynced(r.obj, folder, false);
     toast('Opened “' + state.project.title + '” from GitHub.');
+  }
+
+  // ---------- worlds on GitHub ----------
+  async function syncWorldPush(force) {
+    const w = SD.world.current();
+    if (!w) return;
+    if (!SD.sync.creds() && !(await connectGitHub())) return;
+    if (!w.sync || !w.sync.folder) {
+      const name = await promptText('Folder name on GitHub for the world “' + w.title + '”', SD.sync.slug(w.title));
+      if (!name || !name.trim()) return;
+      w.sync = { folder: 'worlds/' + SD.sync.slug(name) };
+      SD.world.touch(w);
+      if (state.project.world && state.project.world.id === w.id) { state.project.world.folder = w.sync.folder; markDirty(); }
+    }
+    const res = await withSync('Pushing', () => SD.sync.push(w, w.sync.folder, { force, world: true, resolve: resolveConflicts }));
+    if (!res) return;
+    if (res.merged) { const m = SD.world.normalize(res.merged); m.sync = w.sync; SD.world.lib.set(m.id, m); SD.world.persist(); SD.sync.markSynced(w.sync.folder, m); renderView(); renderSyncState(); toast('Merged the world with the changes from your other device and pushed.'); return; }
+    if (res.conflict) {
+      const v = await modal({ title: 'GitHub has a newer version of the world', body: 'The world “' + w.title + '” was pushed from another device since this device last synced. Get the latest — that replaces the world on this device — or replace the version on GitHub (the other stays in the repository history).', buttons: [{ label: 'Cancel', value: null }, { label: 'Replace on GitHub', value: 'force', danger: true }, { label: 'Get the latest', value: 'pull', primary: true }] });
+      if (v === 'force') return syncWorldPush(true);
+      if (v === 'pull') return syncWorldPull(w.sync.folder);
+      return;
+    }
+    toast(res.upToDate ? 'GitHub already has this version of the world.' : `Pushed the world — ${res.changed} file${res.changed === 1 ? '' : 's'} changed.`);
+  }
+  async function syncWorldPull(folder) {
+    const w = await pullWorldFromGitHub(folder);
+    if (w) toast('Got the latest version of “' + w.title + '”.');
+  }
+  // get a world from GitHub into this device; without a folder, choose one
+  async function pullWorldFromGitHub(folder) {
+    if (!SD.sync.creds() && !(await connectGitHub())) return null;
+    if (!folder) {
+      const all = await withSync('Looking', () => SD.sync.listAll());
+      if (!all) return null;
+      if (!all.worlds.length) { toast('There are no worlds on GitHub yet. Push one from the device that has it.'); return null; }
+      let chosen = null;
+      folder = await modal({ title: 'A world from GitHub', body: h('div', { class: 'sync-list' }, all.worlds.map((f) => h('button', { class: 'btn sync-pick', onclick: (e) => { chosen = f; e.target.closest('.modal').querySelector('.modal-actions .btn.primary').click(); } }, '🌍 ' + f.replace(/^worlds\//, '')))), buttons: [{ label: 'Cancel', value: null }, { label: 'Open', value: () => chosen || all.worlds[0], primary: true }] });
+      if (!folder) return null;
+    }
+    const local = [...SD.world.lib.values()].find((x) => x.sync && x.sync.folder === folder) || null;
+    const got = await withSync('Getting', () => SD.sync.pull(folder, local, { world: true, resolve: resolveConflicts }));
+    if (!got) return null;
+    const w = SD.world.normalize(got.obj);
+    w.sync = { folder };
+    SD.world.lib.set(w.id, w);
+    SD.world.persist();
+    if (!got.merged) SD.sync.markSynced(folder, w);
+    renderDocList(); renderView(); renderSyncState();
+    return w;
+  }
+  // a project whose world is not on this device yet: get it from GitHub
+  async function ensureWorld() {
+    const ref = state.project && state.project.world;
+    if (!ref || SD.world.lib.has(ref.id)) return;
+    if (ref.folder && SD.sync.creds() && navigator.onLine) { const w = await pullWorldFromGitHub(ref.folder); if (w) toast('Got the world “' + w.title + '” from GitHub.'); }
   }
 
   // when the app opens or comes back to the front: is there something newer on GitHub?
   let lastCheck = 0;
   async function checkGitHubSoon() {
-    const folder = state.project && syncFolder();
+    const folder = state.project && (syncFolder() || (SD.world.current() && SD.world.current().sync && SD.world.current().sync.folder));
     if (!folder || !SD.sync.creds() || syncBusy || !navigator.onLine || Date.now() - lastCheck < 60000) return;
     lastCheck = Date.now();
     try {
-      const st = await SD.sync.check(state.project, folder);
+      const st = syncFolder() ? await SD.sync.check(state.project, syncFolder()) : null;
       if (st && st.changed) toastAction(`A newer version of “${state.project.title}” is on GitHub.`, 'Get it', () => syncPull());
+      const w = SD.world.current();
+      if (w && w.sync && w.sync.folder) {
+        const sw = await SD.sync.check(w, w.sync.folder);
+        if (sw && sw.changed) toastAction(`A newer version of the world “${w.title}” is on GitHub.`, 'Get it', () => syncWorldPull(w.sync.folder));
+      }
     } catch (e) { /* offline or no access: stay quiet */ }
   }
 
@@ -6323,7 +6875,7 @@
     const root = $('#print-root');
     root.className = className;
     root.removeAttribute('style');
-    root.replaceChildren(...nodes);
+    root.replaceChildren(...[nodes].flat(Infinity).filter((n) => n != null && n !== false));
     const decoded = Promise.all([...root.querySelectorAll('img')].map((im) => (im.decode ? im.decode().catch(() => {}) : null)));
     await Promise.race([decoded, new Promise((r) => setTimeout(r, 1500))]);
     const pageStyle = $('#page-size-style');
@@ -6351,6 +6903,11 @@
     renderDocList: () => renderDocList(),
     openCatalogItem: (id, create) => openCatalogItem(id, create),
     selectDoc: (id) => selectDoc(id),
+    characterStats: (d) => characterStats(d),
+    idb,
+    attachRichText: (ed, save) => attachRichText(ed, save),
+    pullWorldFromGitHub: (folder) => pullWorldFromGitHub(folder),
+    renderAll: () => renderAll(),
     goToScene: (docId, sceneId) => { syncEditor(); state.docId = docId; state.view = 'script'; state.editorStale = true; renderDocList(); renderView(); requestAnimationFrame(() => editor.goTo(sceneId)); setTimeout(() => editor.goTo(sceneId), 60); },
     syncEditor: () => syncEditor(),
     tab: (kind, fallback) => state.kindTab[kind] || fallback,

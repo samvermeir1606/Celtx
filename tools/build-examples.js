@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 global.window = {};
 global.document = { addEventListener() {} };
 if (typeof navigator === 'undefined') global.navigator = { language: 'en' };
-for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph']) {
+for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph', 'series', 'branch']) {
   new Function(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'))();
 }
 const SD = window.SD;
@@ -372,6 +372,23 @@ T: FADE OUT.
   const n4 = note('The bridge and the ferry', '<h2>What the story is about</h2><p>[[ELSA]] has spent her life on the [[FERRY]]; her son [[TOMAS]] built the thing that ends it. Neither is wrong.</p><p>The [[Dented thermos]] is how Elsa says sorry without saying it — she pours the last cup for Tomas.</p><p>Open question: does [[NOOR]] ever see Elsa again? Maybe a postcard, kept in the [[Harbour office]].</p><p>See also [[Ideas & research]].</p>', [elsa.id, tomas.id]);
   const gr = SD.KINDS.graph.create(p, 'Connections');
   p.documents.push(sl, tl, rel, gr, sb, sk, bb, mb, sch, lm, bg, n3, n4, n1, n2);
+  // a small world the film is set in (the file carries a copy of it)
+  const wp = (type, name, fields, text) => ({ id: SD.uid(), type, name, fields: fields || {}, html: text ? '<p>' + text + '</p>' : '', text: text || '', created: '2026-01-05T10:00:00.000Z', modified: '2026-01-08T10:00:00.000Z' });
+  const wElsa = wp('character', 'Elsa', { fullName: 'Elsa Brandt', age: 'Born 1954', personality: 'Dry, stubborn, kind in actions rather than words', wound: 'Her husband Jens, the ferry’s engineer, died at sea. She kept working the next morning.', voice: 'Short sentences. Never says thank you; pours coffee instead.' }, 'Captain of the [[Margit]] for 41 years. Everyone on the islands has a story about her.');
+  const wMargit = wp('place', 'Margit', { placeKind: 'Car ferry (1968)', history: 'Built in 1968 in the yard at Svendborg. Has crossed the strait more than 60,000 times.', meaning: 'For the islanders: the way home. For Elsa: her marriage, her work, her whole adult life.', sound: 'Diesel thrum, a loose chain on the car deck, gulls.', smell: 'Diesel, salt, wet rope, coffee.' }, 'The last ferry on the strait. Replaced by [[The bridge]].');
+  const wIslanders = wp('culture', 'Islanders', { values: 'Self-reliance; showing up when it matters.', customs: 'Everyone waves at the ferry. Nobody says goodbye on the pier — you say “see you on the boat”.', taboos: 'Talking about the sea taking someone.' });
+  const wBridge = wp('event', 'The bridge opens', { date: 'Summer 2026', sortKey: '2026', consequence: 'The ferry stops. The islands are an hour closer to the mainland — and a little less of an island.' }, '[[Tomas]] built it. [[Elsa]] refuses to come to the opening.');
+  const wStorm = wp('event', 'The winter storm', { date: 'February 2020', sortKey: '2020', consequence: 'Jens dies when the Margit loses power in the storm.', remembered: 'People say Elsa brought the ship home alone. She says the engine did.' });
+  elsa.worldRef = wElsa.id;
+  p.world = { id: 'w-the-islands', title: 'The Islands', folder: null };
+  p.worldCopy = { app: 'scriptdesk-world', version: 1, id: 'w-the-islands', title: 'The Islands', description: 'Three small islands in a cold strait, a day before the bridge opens. Everyone knows everyone, and everyone has an opinion about the bridge.', pages: [wElsa, wMargit, wIslanders, wBridge, wStorm], canon: [{ id: SD.uid(), text: 'The Margit has never missed a crossing — not even the night of the storm.', pages: [wMargit.id, wStorm.id] }, { id: SD.uid(), text: 'Elsa never says thank you.', pages: [wElsa.id] }], graph: {}, created: '2026-01-05T10:00:00.000Z', modified: '2026-01-08T10:00:00.000Z' };
+  for (const k of ['personality']) delete elsa.fields[k];
+  // ideas, and the pitch
+  p.ideas = [
+    { id: SD.uid(), name: 'Noor sends a postcard', text: 'Noor sends a postcard from the mainland a year later — of the bridge.', tags: 'ending', at: '2026-01-10T21:14:00.000Z' },
+    { id: SD.uid(), name: 'The logbook', text: 'Elsa gives Tomas the logbook: every crossing since 1983, in her handwriting and his father’s.', tags: 'prop, payoff', at: '2026-01-11T08:02:00.000Z' },
+  ];
+  p.pitch = { tagline: 'One crossing left to make peace.', whyNow: 'Every country has a ferry that is about to be replaced by a bridge — and a captain who will not come to the opening. This is a film about what we lose when life gets more convenient, and what we can still carry across.', status: 'Second draft, looking for a producer', budget: 'Low budget · 6 shoot days', hidden: {} };
   p.writingLog = {};
   save('the-last-ferry.scriptdesk', p);
 }
@@ -432,7 +449,22 @@ ACT: END OF ACT ONE
   bb.beats[1].cards.push({ id: SD.uid(), sceneId: sc[1].id });
   bb.beats[2].cards.push({ id: SD.uid(), sceneId: sc[2].id });
   bb.beats[4].cards.push({ id: SD.uid(), text: 'Act Two: Imani finds Frank’s widow — she remarried, and she is a patient upstairs.', color: '#d6f0ff' });
-  p.documents.push(bb, series);
+  const bible = SD.KINDS.series.create(p, 'Series bible — season 1');
+  bible.episodes[0].title = 'The Man Who Died in 2014'; bible.episodes[0].logline = 'Imani’s first night back. A patient insists he is Frank Sinatra — and the records say he died eleven years ago.'; bible.episodes[0].status = 'First draft';
+  bible.episodes.push(
+    { id: SD.uid(), title: 'Visiting Hours', logline: 'Frank’s widow is a patient upstairs. Imani has to decide what to tell her.', status: 'Outline', scriptId: null, cells: {} },
+    { id: SD.uid(), title: 'Code Grey', logline: 'A power cut traps Ben and Frank in the lift — Frank remembers something he should not.', status: 'Idea', scriptId: null, cells: {} },
+    { id: SD.uid(), title: 'The Night Before', logline: 'What happened to Frank in 2014, told by the people who were on shift that night.', status: 'Idea', scriptId: null, cells: {} });
+  bible.lines = [{ id: SD.uid(), name: 'The patient who should not exist', color: '#a8432c' }, { id: SD.uid(), name: 'Imani comes back', color: '#0d74ce' }, { id: SD.uid(), name: 'Ben and the ward', color: '#2f9e66' }];
+  const [A, B, C] = bible.lines.map((l) => l.id);
+  const E = bible.episodes;
+  E[0].cells = { [A]: 'Frank arrives. Records say he died in 2014.', [B]: 'First shift after her leave; hiding how tired she is.', [C]: 'Ben runs the ward and covers for her.' };
+  E[1].cells = { [A]: 'Frank’s widow is upstairs — remarried.', [B]: 'Imani lies to the widow to protect her.' };
+  E[2].cells = { [A]: 'Trapped in the lift, Frank remembers the night of the crash.', [C]: 'Ben gets Frank out — and starts to believe him.' };
+  E[3].cells = { [A]: 'Flashback: the night shift of 2014.', [B]: 'Imani was on that shift. She has always known.', [C]: 'Ben finds the old rota.' };
+  bible.arcs = [{ id: SD.uid(), name: 'IMANI', who: 'Emergency doctor, back too soon.', from: 'Hides that she is not coping', to: 'Tells the truth about 2014', beats: { [E[0].id]: 'Pretends she is fine', [E[1].id]: 'Lies to protect someone else', [E[3].id]: 'Remembers' } }];
+  bible.bible = { title: 'Night Shift', logline: 'A hospital drama where every night shift brings one patient who should not exist.', engine: 'Every night, one patient arrives who cannot be explained — and every one is connected to a night the staff would rather forget.', format: '8 × 50 minutes, single-camera drama.', tone: 'Grounded hospital drama with one impossible thing per episode. ER meets The Leftovers.', future: 'Season two: the day shift starts seeing them too.', why: '' };
+  p.documents.push(bb, bible);
   save('night-shift-pilot.scriptdesk', p);
 }
 
@@ -556,11 +588,46 @@ She dips her pen. Hesitates. Then draws one new line past the edge.
 
 >THE END<
 `);
+{
+  const p = SD.newProject();
+  SD.ui.project = p;
+  p.title = 'Low Tide (game)';
+  const d = SD.KINDS.branch.create(p, 'Low Tide');
+  const N = (title, text, extra) => Object.assign({ id: SD.uid(), title, text, choices: [], x: 0, y: 0, set: '', ending: false, endName: '', endKind: '' }, extra || {});
+  const pier = N('The pier at night', 'EXT. HARBOUR PIER - NIGHT\n\nFog. A girl, soaked, climbs out of the water onto the pier. She sees you.\n\nMIRA\n(shivering)\nDon’t call anyone. Please.');
+  const help = N('Help her', 'You give her your coat. She doesn’t say thank you, but she stops shaking.\n\nMIRA\nThere’s a boat. They’ll be looking for me.', { set: 'trust += 1' });
+  const police = N('Call the police', 'You step away and dial. When you turn back, the pier is empty. Only wet footprints, leading to the old ferry.', { set: 'calledPolice = true' });
+  const ferry = N('The old ferry', 'INT. FERRY CAR DECK - NIGHT\n\nRust and dripping chains. Voices below deck.\n\nMIRA\n(whispering)\nIf they see you, they’ll know I told someone.');
+  const hide = N('Hide together', 'You crouch behind a van. Two men walk past with torches. One stops — and walks on.\n\nMIRA\nYou could have left. Why didn’t you?', { set: 'trust += 1' });
+  const confront = N('Step into the light', 'The men turn. One of them knows your name.\n\nVOICE\nYou shouldn’t be here.');
+  const truth = N('She tells you the truth', 'MIRA\nMy father owes them the boat. And me with it.\n\nThe engine starts. The ferry is leaving.');
+  const endGood = N('Away on the tide', 'You take the wheel. The ferry slips into the fog with Mira beside you — and the men left on the pier.', { ending: true, endName: 'Away on the tide', endKind: 'good' });
+  const endBad = N('Left behind', 'They take you to the pier and let you go. Mira does not look back as the ferry leaves.', { ending: true, endName: 'Left behind', endKind: 'bad' });
+  const endPolice = N('Blue lights', 'The police arrive in time to see the ferry vanish into the fog. You never learn her name.', { ending: true, endName: 'Blue lights', endKind: 'neutral' });
+  const c = (text, to, cond, set) => ({ id: SD.uid(), text, to: to.id, cond: cond || '', set: set || '' });
+  pier.choices = [c('Help her', help), c('Call the police', police)];
+  help.choices = [c('Follow her to the boat', ferry)];
+  police.choices = [c('Follow the footprints', ferry), c('Wait for the police', endPolice)];
+  ferry.choices = [c('Hide with her', hide), c('Step into the light', confront)];
+  hide.choices = [c('“Because nobody stayed for me.”', truth, 'trust >= 2'), c('Say nothing', confront)];
+  confront.choices = [c('Run for the wheelhouse', endGood, 'trust >= 2 and not calledPolice'), c('Give yourself up', endBad)];
+  truth.choices = [c('Take the wheel', endGood)];
+  d.nodes = [pier, help, police, ferry, hide, confront, truth, endGood, endBad, endPolice];
+  d.start = pier.id;
+  d.vars = [{ id: SD.uid(), name: 'trust', value: '0' }, { id: SD.uid(), name: 'calledPolice', value: 'false' }];
+  // columns from the start
+  const cols = [[pier], [help, police], [ferry, endPolice], [hide, confront], [truth, endBad], [endGood]];
+  cols.forEach((col, k) => col.forEach((n, i) => { n.x = 40 + k * 300; n.y = 40 + i * 150; }));
+  p.documents = [d];
+  p.logline = 'On a foggy night a girl climbs out of the sea and begs you not to call anyone. Every choice decides who leaves on the last ferry.';
+  save('low-tide-game.scriptdesk', p);
+}
 fs.writeFileSync(path.join(root, 'examples', 'index.json'), JSON.stringify([
   { file: 'examples/the-last-ferry.scriptdesk', title: 'The Last Ferry', kind: 'Short film with storyboard, sketch, schedule and budget' },
   { file: 'examples/night-shift-pilot.scriptdesk', title: 'Night Shift', kind: 'TV drama pilot' },
   { file: 'examples/the-flatmates.scriptdesk', title: 'The Flatmates', kind: 'Multi-camera sitcom' },
   { file: 'examples/the-lantern.scriptdesk', title: 'The Lantern', kind: 'Audio play' },
+  { file: 'examples/low-tide-game.scriptdesk', title: 'Low Tide', kind: 'Branching story for a game' },
   { file: 'examples/the-cartographer.fountain', title: 'The Cartographer', kind: 'Fountain file' },
 ], null, 1));
 console.log('done');

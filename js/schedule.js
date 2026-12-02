@@ -137,6 +137,12 @@
     return out;
   }
   SD.scheduleDayWarnings = dayWarnings;
+  // minutes of shooting on a day, from the storyboards (null if no scene has shots)
+  function dayMinutes(x) {
+    let total = 0, any = false;
+    for (const id of x.scenes) { const m = SD.sceneShootMinutes ? SD.sceneShootMinutes(SD.ui.project, id) : null; if (m != null) { any = true; total += m; } }
+    return any ? total : null;
+  }
   const castList = (d) => { const s = source(d); return s ? [...cast(d, s, SD.getScenes(s)).entries()] : []; };
   const dayLines = (x, info) => x.scenes.reduce((n, id) => n + (info.get(id) ? info.get(id).lines : 0), 0);
 
@@ -211,7 +217,8 @@
             }, '⋯')),
           h('div', { class: 'ss-row small' },
             h('label', { title: 'Call time' }, 'Call ', h('input', { type: 'time', class: 'ss-time', value: x.call, onchange: (e) => { x.call = e.target.value; changed(); } })),
-            h('span', { class: 'ss-total' + (over ? ' over' : ''), title: over ? `More than ${d.settings.maxPages} pages` : '' }, `${x.scenes.length} sc · ${lines ? SD.eighths(lines) : 0} pg`)),
+            h('span', { class: 'ss-total' + (over ? ' over' : ''), title: over ? `More than ${d.settings.maxPages} pages` : '' }, `${x.scenes.length} sc · ${lines ? SD.eighths(lines) : 0} pg`),
+            (() => { const m = dayMinutes(x); return m ? h('span', { class: 'ss-time-est' + (m > 11 * 60 ? ' over' : ''), title: 'Estimated from the storyboard shooting order (setups and takes)' + (m > 11 * 60 ? ' — longer than a usual 11-hour day' : '') }, '≈ ' + SD.formatMinutes(m)) : null; })()),
           h('textarea', { class: 'ss-notes', rows: 1, value: x.notes, placeholder: 'Notes for this day', oninput: (e) => { x.notes = e.target.value; changed(); } }),
           (() => { const w = dayWarnings(d, x, info); return w.length ? h('div', { class: 'ss-warn', title: w.join('\n') }, '⚠ ' + (w.length === 1 ? w[0] : w.length + ' things to check: ' + w.join(' · '))) : null; })()),
         h('div', { class: 'ss-strips', dataset: { drop: x.id } },
@@ -481,6 +488,16 @@
         h('tbody', {}, extras.map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, sceneNos(it)), h('td', {}, Math.max(...scenes.filter((s) => (s.scene.el.items || []).includes(it.id)).map((s) => SD.extrasIn(it, s.id)))), h('td', {}, it.fields.look || '')))))] : null,
       special.length ? [h('h2', {}, 'Stunts, effects, weapons, animals & vehicles'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Item', 'Kind', 'Scenes', 'Notes'].map((t) => h('th', {}, t)))),
         h('tbody', {}, special.map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, SD.categoryById(it.category).one), h('td', {}, sceneNos(it)), h('td', {}, noteOf(it))))))] : null,
+      (() => {
+        // the day's shots, setup by setup
+        const rows = [];
+        for (const s of scenes) for (const sb of project.documents.filter((q) => q.kind === 'storyboard')) for (const seq of sb.sequences.filter((q) => q.sceneId === s.id && q.shots.length)) {
+          const nums = SD.storyboardNumbers(project, sb);
+          for (const g of SD.setupsOf(sb, seq)) rows.push(h('tr', {}, h('td', {}, s.number), h('td', {}, g.setup || '—'), h('td', {}, g.shots.map((y) => nums.get(seq.id) + SD.shotLetters(y.index) + (y.shot.shotType ? ' ' + y.shot.shotType : '')).join(', ')), h('td', {}, [g.gear, ...new Set(g.shots.map((y) => y.shot.lens).filter(Boolean))].filter(Boolean).join(' · ')), h('td', {}, SD.formatMinutes(g.minutes))));
+        }
+        const m = dayMinutes(x);
+        return rows.length ? [h('h2', {}, 'Shots' + (m ? ' (≈ ' + SD.formatMinutes(m) + ')' : '')), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Sc', 'Setup', 'Shots', 'Gear & lens', 'Time'].map((t) => h('th', {}, t)))), h('tbody', {}, rows))] : null;
+      })(),
       states.length ? [h('h2', {}, 'Continuity'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Sc', 'Item', 'State'].map((t) => h('th', {}, t)))),
         h('tbody', {}, states.map(({ s, it, at }) => h('tr', {}, h('td', {}, s.number), h('td', {}, it.name), h('td', {}, (at.state.label || '') + (at.state.note ? ' — ' + at.state.note : ''))))))] : null,
       crew.length ? [h('h2', {}, 'Crew'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Name', 'Department', 'Position', 'Phone'].map((t) => h('th', {}, t)))),

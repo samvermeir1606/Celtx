@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "The Last Ferry",
- "created": "2026-12-01T16:03:04.737Z",
- "modified": "2026-12-01T16:03:04.737Z",
+ "created": "2026-12-02T09:06:13.066Z",
+ "modified": "2026-12-02T09:06:13.066Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": true,
@@ -964,7 +964,11 @@
        "notes": "",
        "image": "",
        "drawing": "",
-       "diagram": ""
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false
       },
       {
        "id": "ex00049",
@@ -977,7 +981,11 @@
        "notes": "",
        "image": "",
        "drawing": "",
-       "diagram": ""
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false
       },
       {
        "id": "ex0004a",
@@ -990,7 +998,11 @@
        "notes": "",
        "image": "",
        "drawing": "",
-       "diagram": ""
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false
       }
      ],
      "number": 1
@@ -1019,6 +1031,10 @@
        "image": "",
        "drawing": "",
        "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false,
        "setupRef": {
         "sketch": "ex0003i",
         "setup": "ex0003r"
@@ -1036,6 +1052,10 @@
        "image": "",
        "drawing": "",
        "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false,
        "setupRef": {
         "sketch": "ex0003i",
         "setup": "ex0003v"
@@ -1609,7 +1629,6 @@
     "occupation": "Ferry captain",
     "want": "To make the last crossing on her own terms",
     "need": "To let her son into her world before it disappears",
-    "personality": "Dry, stubborn, kind in actions rather than words",
     "needScenes": [
      "ex0001y"
     ],
@@ -1665,7 +1684,8 @@
      "q": "What would happen to them if the story never started?",
      "a": "She would sail the last crossing alone, tie up, and never come back to the harbour."
     }
-   ]
+   ],
+   "worldRef": "ex0006a"
   },
   {
    "id": "ex0002a",
@@ -2150,5 +2170,137 @@
    "open": true
   }
  ],
+ "world": {
+  "id": "w-the-islands",
+  "title": "The Islands",
+  "folder": null
+ },
+ "worldCopy": {
+  "app": "scriptdesk-world",
+  "version": 1,
+  "id": "w-the-islands",
+  "title": "The Islands",
+  "description": "Three small islands in a cold strait, a day before the bridge opens. Everyone knows everyone, and everyone has an opinion about the bridge.",
+  "pages": [
+   {
+    "id": "ex0006a",
+    "type": "character",
+    "name": "Elsa",
+    "fields": {
+     "fullName": "Elsa Brandt",
+     "age": "Born 1954",
+     "personality": "Dry, stubborn, kind in actions rather than words",
+     "wound": "Her husband Jens, the ferry’s engineer, died at sea. She kept working the next morning.",
+     "voice": "Short sentences. Never says thank you; pours coffee instead."
+    },
+    "html": "<p>Captain of the [[Margit]] for 41 years. Everyone on the islands has a story about her.</p>",
+    "text": "Captain of the [[Margit]] for 41 years. Everyone on the islands has a story about her.",
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-01-08T10:00:00.000Z"
+   },
+   {
+    "id": "ex0006b",
+    "type": "place",
+    "name": "Margit",
+    "fields": {
+     "placeKind": "Car ferry (1968)",
+     "history": "Built in 1968 in the yard at Svendborg. Has crossed the strait more than 60,000 times.",
+     "meaning": "For the islanders: the way home. For Elsa: her marriage, her work, her whole adult life.",
+     "sound": "Diesel thrum, a loose chain on the car deck, gulls.",
+     "smell": "Diesel, salt, wet rope, coffee."
+    },
+    "html": "<p>The last ferry on the strait. Replaced by [[The bridge]].</p>",
+    "text": "The last ferry on the strait. Replaced by [[The bridge]].",
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-01-08T10:00:00.000Z"
+   },
+   {
+    "id": "ex0006c",
+    "type": "culture",
+    "name": "Islanders",
+    "fields": {
+     "values": "Self-reliance; showing up when it matters.",
+     "customs": "Everyone waves at the ferry. Nobody says goodbye on the pier — you say “see you on the boat”.",
+     "taboos": "Talking about the sea taking someone."
+    },
+    "html": "",
+    "text": "",
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-01-08T10:00:00.000Z"
+   },
+   {
+    "id": "ex0006d",
+    "type": "event",
+    "name": "The bridge opens",
+    "fields": {
+     "date": "Summer 2026",
+     "sortKey": "2026",
+     "consequence": "The ferry stops. The islands are an hour closer to the mainland — and a little less of an island."
+    },
+    "html": "<p>[[Tomas]] built it. [[Elsa]] refuses to come to the opening.</p>",
+    "text": "[[Tomas]] built it. [[Elsa]] refuses to come to the opening.",
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-01-08T10:00:00.000Z"
+   },
+   {
+    "id": "ex0006e",
+    "type": "event",
+    "name": "The winter storm",
+    "fields": {
+     "date": "February 2020",
+     "sortKey": "2020",
+     "consequence": "Jens dies when the Margit loses power in the storm.",
+     "remembered": "People say Elsa brought the ship home alone. She says the engine did."
+    },
+    "html": "",
+    "text": "",
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-01-08T10:00:00.000Z"
+   }
+  ],
+  "canon": [
+   {
+    "id": "ex0006f",
+    "text": "The Margit has never missed a crossing — not even the night of the storm.",
+    "pages": [
+     "ex0006b",
+     "ex0006e"
+    ]
+   },
+   {
+    "id": "ex0006g",
+    "text": "Elsa never says thank you.",
+    "pages": [
+     "ex0006a"
+    ]
+   }
+  ],
+  "graph": {},
+  "created": "2026-01-05T10:00:00.000Z",
+  "modified": "2026-01-08T10:00:00.000Z"
+ },
+ "ideas": [
+  {
+   "id": "ex0006h",
+   "name": "Noor sends a postcard",
+   "text": "Noor sends a postcard from the mainland a year later — of the bridge.",
+   "tags": "ending",
+   "at": "2026-01-10T21:14:00.000Z"
+  },
+  {
+   "id": "ex0006i",
+   "name": "The logbook",
+   "text": "Elsa gives Tomas the logbook: every crossing since 1983, in her handwriting and his father’s.",
+   "tags": "prop, payoff",
+   "at": "2026-01-11T08:02:00.000Z"
+  }
+ ],
+ "pitch": {
+  "tagline": "One crossing left to make peace.",
+  "whyNow": "Every country has a ferry that is about to be replaced by a bridge — and a captain who will not come to the opening. This is a film about what we lose when life gets more convenient, and what we can still carry across.",
+  "status": "Second draft, looking for a producer",
+  "budget": "Low budget · 6 shoot days",
+  "hidden": {}
+ },
  "writingLog": {}
 }

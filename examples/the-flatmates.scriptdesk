@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "The Flatmates",
- "created": "2026-12-01T16:03:04.744Z",
- "modified": "2026-12-01T16:03:04.744Z",
+ "created": "2026-12-02T09:06:13.075Z",
+ "modified": "2026-12-02T09:06:13.075Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": false,
@@ -11,7 +11,7 @@
  },
  "documents": [
   {
-   "id": "ex00084",
+   "id": "ex0008p",
    "kind": "script",
    "scriptType": "sitcom",
    "name": "The Flatmates — “The Plant”",
@@ -27,62 +27,62 @@
    },
    "elements": [
     {
-     "id": "ex00086",
+     "id": "ex0008r",
      "type": "act",
      "text": "ACT ONE"
     },
     {
-     "id": "ex00087",
+     "id": "ex0008s",
      "type": "scene",
      "text": "INT. FLAT - KITCHEN - MORNING"
     },
     {
-     "id": "ex00088",
+     "id": "ex0008t",
      "type": "action",
      "text": "Dishes everywhere. A sad, nearly dead house plant on the windowsill. LIV (late 20s) stares at it."
     },
     {
-     "id": "ex00089",
+     "id": "ex0008u",
      "type": "character",
      "text": "LIV"
     },
     {
-     "id": "ex0008a",
+     "id": "ex0008v",
      "type": "dialogue",
      "text": "Sam. The plant."
     },
     {
-     "id": "ex0008b",
+     "id": "ex0008w",
      "type": "character",
      "text": "SAM"
     },
     {
-     "id": "ex0008c",
+     "id": "ex0008x",
      "type": "dialogue",
      "text": "What about the plant?"
     },
     {
-     "id": "ex0008d",
+     "id": "ex0008y",
      "type": "character",
      "text": "LIV"
     },
     {
-     "id": "ex0008e",
+     "id": "ex0008z",
      "type": "dialogue",
      "text": "It's dead, Sam."
     },
     {
-     "id": "ex0008f",
+     "id": "ex00090",
      "type": "character",
      "text": "SAM"
     },
     {
-     "id": "ex0008g",
+     "id": "ex00091",
      "type": "parenthetical",
      "text": "(offended)"
     },
     {
-     "id": "ex0008h",
+     "id": "ex00092",
      "type": "dialogue",
      "text": "It's resting.",
      "fmt": [
@@ -94,72 +94,72 @@
      ]
     },
     {
-     "id": "ex0008i",
+     "id": "ex00093",
      "type": "action",
      "text": "SAM (late 20s) waters it with cold coffee."
     },
     {
-     "id": "ex0008j",
+     "id": "ex00094",
      "type": "character",
      "text": "LIV"
     },
     {
-     "id": "ex0008k",
+     "id": "ex00095",
      "type": "dialogue",
      "text": "My mother gave me that plant. She's coming on Saturday."
     },
     {
-     "id": "ex0008l",
+     "id": "ex00096",
      "type": "character",
      "text": "SAM"
     },
     {
-     "id": "ex0008m",
+     "id": "ex00097",
      "type": "dialogue",
      "text": "Then we have four days to perform a miracle."
     },
     {
-     "id": "ex0008n",
+     "id": "ex00098",
      "type": "scene",
      "text": "INT. GARDEN CENTRE - DAY"
     },
     {
-     "id": "ex0008o",
+     "id": "ex00099",
      "type": "action",
      "text": "Sam holds up two identical plants to a bored SHOP ASSISTANT (20s)."
     },
     {
-     "id": "ex0008p",
+     "id": "ex0009a",
      "type": "character",
      "text": "SAM"
     },
     {
-     "id": "ex0008q",
+     "id": "ex0009b",
      "type": "dialogue",
      "text": "Which one looks more like it's been loved for three years?"
     },
     {
-     "id": "ex0008r",
+     "id": "ex0009c",
      "type": "character",
      "text": "SHOP ASSISTANT"
     },
     {
-     "id": "ex0008s",
+     "id": "ex0009d",
      "type": "dialogue",
      "text": "They're both from Tuesday."
     },
     {
-     "id": "ex0008t",
+     "id": "ex0009e",
      "type": "character",
      "text": "SAM"
     },
     {
-     "id": "ex0008u",
+     "id": "ex0009f",
      "type": "dialogue",
      "text": "Perfect. Wrap the sadder one."
     },
     {
-     "id": "ex0008v",
+     "id": "ex0009g",
      "type": "act",
      "text": "END OF ACT ONE"
     }
@@ -168,7 +168,7 @@
  ],
  "catalog": [
   {
-   "id": "ex0008y",
+   "id": "ex0009j",
    "category": "character",
    "name": "LIV",
    "description": "",
@@ -179,7 +179,7 @@
    "custom": []
   },
   {
-   "id": "ex0008z",
+   "id": "ex0009k",
    "category": "character",
    "name": "SAM",
    "description": "",
@@ -190,7 +190,7 @@
    "custom": []
   },
   {
-   "id": "ex00090",
+   "id": "ex0009l",
    "category": "prop",
    "name": "Nearly dead house plant",
    "description": "",

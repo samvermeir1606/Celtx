@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=16">
-  <link rel="stylesheet" href="css/script.css?v=16">
+  <link rel="stylesheet" href="css/app.css?v=18">
+  <link rel="stylesheet" href="css/script.css?v=18">
   <style id="page-size-style">@page { size: letter; }</style>
 </head>
 <body>
@@ -31,17 +31,20 @@
           <div class="dropdown-menu" role="menu">
             <button class="menu-item" data-action="new">Blank project</button>
             <button class="menu-item" data-action="sync-open">☁ Open a project from GitHub…</button>
+            <button class="menu-item" data-action="worlds">🌍 Worlds — build a story world on its own…</button>
             <div class="menu-sep"></div>
             <div class="menu-label">Examples to explore</div>
             <button class="menu-item" data-action="example" data-file="examples/the-last-ferry.scriptdesk" data-name="The Last Ferry (example).scriptdesk">🎬 Short film — everything filled in</button>
             <button class="menu-item" data-action="example" data-file="examples/night-shift-pilot.scriptdesk" data-name="Night Shift (example).scriptdesk">📡 TV drama pilot</button>
             <button class="menu-item" data-action="example" data-file="examples/the-flatmates.scriptdesk" data-name="The Flatmates (example).scriptdesk">🛋️ Sitcom (multi-camera)</button>
             <button class="menu-item" data-action="example" data-file="examples/the-lantern.scriptdesk" data-name="The Lantern (example).scriptdesk">🎙️ Audio play</button>
+            <button class="menu-item" data-action="example" data-file="examples/low-tide-game.scriptdesk" data-name="Low Tide (example).scriptdesk">🎮 Game — a branching story</button>
             <button class="menu-item" data-action="example" data-file="examples/the-cartographer.fountain" data-name="The Cartographer.fountain">📄 A Fountain file (plain-text screenplay)</button>
           </div>
         </div>
         <button class="btn ghost" data-action="open" title="Open a project, or import .celtx / .fountain / .fdx (Ctrl+O)">Open…</button>
         <button class="btn primary" data-action="save" title="Save project file (Ctrl+S)">Save</button>
+        <button class="icon-btn" data-action="idea" title="Capture an idea (Ctrl+Alt+I)" aria-label="Capture an idea">💡</button>
         <button class="btn ghost sync-btn" id="sync-btn" data-action="sync" title="Sync with GitHub"><span class="sync-cloud">☁</span><span class="sync-label">Sync</span></button>
         <div class="dropdown">
           <button class="btn ghost" data-dropdown aria-haspopup="true">Export ▾</button>
@@ -56,6 +59,7 @@
             <div class="menu-sep"></div>
             <button class="menu-item" data-action="review-copy">Review copy for a reader (.html)…</button>
             <button class="menu-item" data-action="submission">Submission package (script, one-sheet, synopsis, letter)…</button>
+            <button class="menu-item" data-action="pitch">Pitch deck &amp; lookbook…</button>
             <div class="menu-sep"></div>
             <button class="menu-item" data-action="saveas">Save project as…<span class="kbd-hint">Ctrl+Shift+S</span></button>
           </div>
@@ -82,11 +86,13 @@
                 <button class="menu-item" data-action="add-comic">💬 Comic Book</button>
                 <button class="menu-item" data-action="add-teleplay">📡 TV Drama (single camera)</button>
                 <button class="menu-item" data-action="add-sitcom">🛋️ Sitcom (multi-camera)</button>
+                <button class="menu-item" data-action="add-branch">🎮 Branching story (games, interactive)</button>
                 <button class="menu-item" data-action="add-av">📺 AV Script (video / audio)</button>
                 <div class="menu-sep"></div>
                 <button class="menu-item" data-action="add-storyline">〰️ Storyline (character flow)</button>
                 <button class="menu-item" data-action="add-storyboard">🎞️ Storyboard</button>
                 <button class="menu-item" data-action="add-beatboard">🧭 Beat Board</button>
+                <button class="menu-item" data-action="add-series">📺 Series Bible (season, storylines, arcs)</button>
                 <button class="menu-item" data-action="add-sketch">📐 Sketch (camera &amp; set plan)</button>
                 <button class="menu-item" data-action="add-timeline">⏳ Timeline (story order vs. plot order)</button>
                 <button class="menu-item" data-action="add-relations">🕸️ Relationship Map</button>
@@ -135,30 +141,34 @@
   <div id="modal-root"></div>
   <div id="toasts" aria-live="polite"></div>
   <div class="drop-overlay">Drop a .scriptdesk, .celtx, .fountain, .fdx or .md file to open it</div>
-  <input type="file" id="file-input" accept=".scriptdesk,.scriptdesk-review,.json,.celtx,.fountain,.spmd,.txt,.fdx,.md,.markdown" hidden>
+  <input type="file" id="file-input" accept=".scriptworld,.scriptdesk,.scriptdesk-review,.json,.celtx,.fountain,.spmd,.txt,.fdx,.md,.markdown" hidden>
 
-  <script src="js/formats.js?v=16"></script>
-  <script src="js/catalog.js?v=16"></script>
-  <script src="js/storyline.js?v=16"></script>
-  <script src="js/storyboard.js?v=16"></script>
-  <script src="js/beatboard.js?v=16"></script>
-  <script src="js/sketch.js?v=16"></script>
-  <script src="js/schedule.js?v=16"></script>
-  <script src="js/budget.js?v=16"></script>
-  <script src="js/timeline.js?v=16"></script>
-  <script src="js/relations.js?v=16"></script>
-  <script src="js/moodboard.js?v=16"></script>
-  <script src="js/locmap.js?v=16"></script>
-  <script src="js/review.js?v=16"></script>
-  <script src="js/touch.js?v=16"></script>
-  <script src="js/paginate.js?v=16"></script>
-  <script src="js/pdf.js?v=16"></script>
-  <script src="js/markdown.js?v=16"></script>
-  <script src="js/formats-io.js?v=16"></script>
-  <script src="js/editor.js?v=16"></script>
-  <script src="js/discover.js?v=16"></script>
-  <script src="js/sync.js?v=16"></script>
-  <script src="js/graph.js?v=16"></script>
-  <script src="js/app.js?v=16"></script>
+  <script src="js/formats.js?v=18"></script>
+  <script src="js/catalog.js?v=18"></script>
+  <script src="js/storyline.js?v=18"></script>
+  <script src="js/storyboard.js?v=18"></script>
+  <script src="js/beatboard.js?v=18"></script>
+  <script src="js/sketch.js?v=18"></script>
+  <script src="js/schedule.js?v=18"></script>
+  <script src="js/budget.js?v=18"></script>
+  <script src="js/timeline.js?v=18"></script>
+  <script src="js/relations.js?v=18"></script>
+  <script src="js/moodboard.js?v=18"></script>
+  <script src="js/locmap.js?v=18"></script>
+  <script src="js/review.js?v=18"></script>
+  <script src="js/touch.js?v=18"></script>
+  <script src="js/paginate.js?v=18"></script>
+  <script src="js/pdf.js?v=18"></script>
+  <script src="js/markdown.js?v=18"></script>
+  <script src="js/formats-io.js?v=18"></script>
+  <script src="js/editor.js?v=18"></script>
+  <script src="js/discover.js?v=18"></script>
+  <script src="js/sync.js?v=18"></script>
+  <script src="js/graph.js?v=18"></script>
+  <script src="js/world.js?v=18"></script>
+  <script src="js/world-ui.js?v=18"></script>
+  <script src="js/series.js?v=18"></script>
+  <script src="js/branch.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>

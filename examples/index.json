@@ -20,6 +20,11 @@
   "kind": "Audio play"
  },
  {
+  "file": "examples/low-tide-game.scriptdesk",
+  "title": "Low Tide",
+  "kind": "Branching story for a game"
+ },
+ {
   "file": "examples/the-cartographer.fountain",
   "title": "The Cartographer",
   "kind": "Fountain file"
