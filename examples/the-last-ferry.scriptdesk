@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "The Last Ferry",
- "created": "2026-12-02T09:06:13.066Z",
- "modified": "2026-12-02T09:06:13.066Z",
+ "created": "2026-12-04T10:42:15.170Z",
+ "modified": "2026-12-04T10:42:15.170Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": true,
@@ -112,7 +112,7 @@
      "items": [
       "ex0002l",
       "ex0002n",
-      "ex00052"
+      "ex00058"
      ]
     },
     {
@@ -211,7 +211,7 @@
       "ex0002o",
       "ex0002m",
       "ex0002n",
-      "ex00051"
+      "ex00057"
      ]
     },
     {
@@ -291,7 +291,7 @@
       "ex0002k",
       "ex0002n",
       "ex0002m",
-      "ex00051"
+      "ex00057"
      ]
     },
     {
@@ -389,7 +389,7 @@
      "items": [
       "ex0002s",
       "ex0002n",
-      "ex00051"
+      "ex00057"
      ]
     },
     {
@@ -473,9 +473,9 @@
       "ex0002j",
       "ex0002m",
       "ex0002n",
-      "ex00051",
-      "ex00052",
-      "ex00059"
+      "ex00057",
+      "ex00058",
+      "ex0005f"
      ]
     },
     {
@@ -547,39 +547,39 @@
      },
      "items": [
       "ex0002n",
-      "ex00050",
-      "ex00052",
-      "ex00059"
+      "ex00056",
+      "ex00058",
+      "ex0005f"
      ],
      "versionName": "Under the bridge",
      "versions": [
       {
-       "id": "ex0005k",
+       "id": "ex0005q",
        "name": "At the ceremony",
        "created": "2026-01-12T09:00:00.000Z",
        "elements": [
         {
-         "id": "ex0005l",
+         "id": "ex0005r",
          "type": "action",
          "text": "Elsa ties up the Margit for the last time. Up on the bridge, a brass band starts to play."
         },
         {
-         "id": "ex0005m",
+         "id": "ex0005s",
          "type": "action",
          "text": "She climbs the stairs to the ceremony in her captain’s coat. Tomas sees her and stops mid-speech."
         },
         {
-         "id": "ex0005n",
+         "id": "ex0005t",
          "type": "character",
          "text": "TOMAS"
         },
         {
-         "id": "ex0005o",
+         "id": "ex0005u",
          "type": "dialogue",
          "text": "The front row is still free."
         },
         {
-         "id": "ex0005p",
+         "id": "ex0005v",
          "type": "transition",
          "text": "FADE OUT."
         }
@@ -823,14 +823,14 @@
    }
   },
   {
-   "id": "ex0005q",
+   "id": "ex0005w",
    "kind": "timeline",
    "name": "Timeline",
    "sourceId": "ex00001",
    "order": [
-    "ex0005r",
-    "ex0005s",
-    "ex0005t",
+    "ex0005x",
+    "ex0005y",
+    "ex0005z",
     "ex00003",
     "ex0000a",
     "ex0000p",
@@ -841,22 +841,22 @@
    ],
    "events": [
     {
-     "id": "ex0005r",
+     "id": "ex0005x",
      "text": "Elsa’s father lets her steer the ferry for the first time"
     },
     {
-     "id": "ex0005s",
+     "id": "ex0005y",
      "text": "Elsa’s husband Jens, the ferry’s engineer, dies"
     },
     {
-     "id": "ex0005t",
+     "id": "ex0005z",
      "text": "Building of the bridge begins — Tomas is the engineer"
     }
    ],
    "when": {
-    "ex0005r": "1962",
-    "ex0005s": "6 years ago",
-    "ex0005t": "3 years ago",
+    "ex0005x": "1962",
+    "ex0005y": "6 years ago",
+    "ex0005z": "3 years ago",
     "ex00003": "The last day, dawn",
     "ex0000y": "Mid-morning",
     "ex0001n": "Noon",
@@ -864,7 +864,7 @@
    }
   },
   {
-   "id": "ex0005u",
+   "id": "ex00060",
    "kind": "relations",
    "name": "Relationships",
    "sourceId": "ex00001",
@@ -884,7 +884,7 @@
    },
    "links": [
     {
-     "id": "ex0005v",
+     "id": "ex00061",
      "a": "ex00029",
      "b": "ex0002b",
      "kind": "family",
@@ -894,7 +894,7 @@
      "unsaid": "His father would have loved the bridge.",
      "changes": [
       {
-       "id": "ex0005w",
+       "id": "ex00062",
        "sceneId": "ex0001y",
        "kind": "love",
        "label": "side by side again"
@@ -902,7 +902,7 @@
      ]
     },
     {
-     "id": "ex0005x",
+     "id": "ex00063",
      "a": "ex00029",
      "b": "ex0002a",
      "kind": "rivals",
@@ -912,7 +912,7 @@
      "from": "ex0000p",
      "changes": [
       {
-       "id": "ex0005y",
+       "id": "ex00064",
        "sceneId": "ex0001c",
        "kind": "friends",
        "label": "she lets Noor steer"
@@ -920,7 +920,7 @@
      ]
     },
     {
-     "id": "ex0005z",
+     "id": "ex00065",
      "a": "ex0002b",
      "b": "ex00029",
      "kind": "secret",
@@ -933,7 +933,7 @@
    "at": -1
   },
   {
-   "id": "ex00069",
+   "id": "ex0006f",
    "kind": "graph",
    "name": "Connections",
    "pos": {},
@@ -968,7 +968,25 @@
        "setup": "",
        "angle": "",
        "gear": "",
-       "done": false
+       "done": true,
+       "covers": {
+        "from": "ex00004",
+        "to": "ex00005"
+       },
+       "takes": [
+        {
+         "n": 1,
+         "mark": "ng",
+         "note": "Fog lifted",
+         "t": ""
+        },
+        {
+         "n": 2,
+         "mark": "good",
+         "note": "",
+         "t": ""
+        }
+       ]
       },
       {
        "id": "ex00049",
@@ -985,7 +1003,11 @@
        "setup": "",
        "angle": "",
        "gear": "",
-       "done": false
+       "done": false,
+       "covers": {
+        "from": "ex00006",
+        "to": "ex00007"
+       }
       },
       {
        "id": "ex0004a",
@@ -1002,7 +1024,11 @@
        "setup": "",
        "angle": "",
        "gear": "",
-       "done": false
+       "done": false,
+       "covers": {
+        "from": "ex00007",
+        "to": "ex00009"
+       }
       }
      ],
      "number": 1
@@ -1011,7 +1037,130 @@
      "id": "ex00042",
      "sceneId": "ex0000a",
      "title": "INT. FERRY WHEELHOUSE - DAWN",
-     "shots": [],
+     "shots": [
+      {
+       "id": "ex0004b",
+       "caption": "Master: TOMAS and ELSA, the whole scene",
+       "shotType": "WS",
+       "move": "",
+       "lens": "24mm",
+       "duration": 29,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "1",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false,
+       "covers": {
+        "from": "ex0000b",
+        "to": "ex0000o"
+       }
+      },
+      {
+       "id": "ex0004c",
+       "caption": "Over ELSA’s shoulder onto TOMAS",
+       "shotType": "OTS",
+       "move": "",
+       "lens": "50mm",
+       "duration": 29,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "2",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false,
+       "covers": {
+        "from": "ex0000b",
+        "to": "ex0000o"
+       }
+      },
+      {
+       "id": "ex0004d",
+       "caption": "TOMAS, single",
+       "shotType": "MCU",
+       "move": "",
+       "lens": "85mm",
+       "duration": 29,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "2",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false,
+       "covers": {
+        "from": "ex0000b",
+        "to": "ex0000o"
+       }
+      },
+      {
+       "id": "ex0004e",
+       "caption": "Over TOMAS’s shoulder onto ELSA",
+       "shotType": "OTS",
+       "move": "",
+       "lens": "50mm",
+       "duration": 29,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "3",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false,
+       "covers": {
+        "from": "ex0000b",
+        "to": "ex0000o"
+       }
+      },
+      {
+       "id": "ex0004f",
+       "caption": "ELSA, single",
+       "shotType": "MCU",
+       "move": "",
+       "lens": "85mm",
+       "duration": 29,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "3",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false,
+       "covers": {
+        "from": "ex0000b",
+        "to": "ex0000o"
+       }
+      },
+      {
+       "id": "ex0004g",
+       "caption": "Insert: a detail that matters (hands, an object)",
+       "shotType": "INS",
+       "move": "",
+       "lens": "100mm",
+       "duration": 2,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "4",
+       "angle": "Eye level",
+       "gear": "Tripod",
+       "done": false
+      }
+     ],
      "number": 2
     },
     {
@@ -1020,7 +1169,7 @@
      "title": "INT. FERRY CAR DECK - DAY",
      "shots": [
       {
-       "id": "ex0004b",
+       "id": "ex0004h",
        "caption": "Elsa walks the deck between the vehicles, checking straps.",
        "shotType": "WS",
        "move": "Tracking",
@@ -1041,7 +1190,7 @@
        }
       },
       {
-       "id": "ex0004c",
+       "id": "ex0004i",
        "caption": "The van door flies open: Noor stares back.",
        "shotType": "MCU",
        "move": "Static",
@@ -1274,105 +1423,105 @@
    }
   },
   {
-   "id": "ex0004d",
+   "id": "ex0004j",
    "kind": "beatboard",
    "name": "Story circle",
    "sourceId": "ex00001",
    "template": "storyCircle",
    "beats": [
     {
-     "id": "ex0004e",
+     "id": "ex0004k",
      "title": "You",
      "hint": "A character in their comfort zone.",
      "pct": 0,
      "cards": [
       {
-       "id": "ex0004m",
+       "id": "ex0004s",
        "sceneId": "ex00003"
       }
      ]
     },
     {
-     "id": "ex0004f",
+     "id": "ex0004l",
      "title": "Need",
      "hint": "They want something.",
      "pct": 12,
      "cards": [
       {
-       "id": "ex0004n",
+       "id": "ex0004t",
        "sceneId": "ex0000a"
       }
      ]
     },
     {
-     "id": "ex0004g",
+     "id": "ex0004m",
      "title": "Go",
      "hint": "They enter an unfamiliar situation.",
      "pct": 25,
      "cards": [
       {
-       "id": "ex0004o",
+       "id": "ex0004u",
        "sceneId": "ex0000p"
       }
      ]
     },
     {
-     "id": "ex0004h",
+     "id": "ex0004n",
      "title": "Search",
      "hint": "They adapt to it.",
      "pct": 37,
      "cards": [
       {
-       "id": "ex0004p",
+       "id": "ex0004v",
        "sceneId": "ex0000y"
       }
      ]
     },
     {
-     "id": "ex0004i",
+     "id": "ex0004o",
      "title": "Find",
      "hint": "They get what they wanted.",
      "pct": 50,
      "cards": [
       {
-       "id": "ex0004q",
+       "id": "ex0004w",
        "sceneId": "ex0001c"
       }
      ]
     },
     {
-     "id": "ex0004j",
+     "id": "ex0004p",
      "title": "Take",
      "hint": "They pay a heavy price for it.",
      "pct": 62,
      "cards": [
       {
-       "id": "ex0004t",
+       "id": "ex0004z",
        "text": "What does Elsa give up? Maybe she misses the ceremony on purpose — and Tomas sees it.",
        "color": "#ffd9cc"
       }
      ]
     },
     {
-     "id": "ex0004k",
+     "id": "ex0004q",
      "title": "Return",
      "hint": "They go back to where they started.",
      "pct": 75,
      "cards": [
       {
-       "id": "ex0004r",
+       "id": "ex0004x",
        "sceneId": "ex0001n"
       }
      ]
     },
     {
-     "id": "ex0004l",
+     "id": "ex0004r",
      "title": "Change",
      "hint": "They are changed by it.",
      "pct": 90,
      "cards": [
       {
-       "id": "ex0004s",
+       "id": "ex0004y",
        "sceneId": "ex0001y"
       }
      ]
@@ -1380,19 +1529,19 @@
    ]
   },
   {
-   "id": "ex00060",
+   "id": "ex00066",
    "kind": "moodboard",
    "name": "Mood board",
    "cards": [
     {
-     "id": "ex00061",
+     "id": "ex00067",
      "type": "text",
      "text": "Grey, wet, quiet. The warmth is in the hands, never in the light.",
      "caption": "The feeling",
      "wide": true
     },
     {
-     "id": "ex00062",
+     "id": "ex00068",
      "type": "palette",
      "colors": [
       "#2e3b42",
@@ -1404,7 +1553,7 @@
      "caption": "Sea fog + the rust-red of the Margit"
     },
     {
-     "id": "ex00063",
+     "id": "ex00069",
      "type": "palette",
      "colors": [
       "#3d2b1f",
@@ -1416,19 +1565,19 @@
      "caption": "Inside the wheelhouse: wood and brass"
     },
     {
-     "id": "ex00064",
+     "id": "ex0006a",
      "type": "text",
      "text": "“Nobody can drive a boat. You just argue with it.”",
      "caption": "Elsa"
     },
     {
-     "id": "ex00065",
+     "id": "ex0006b",
      "type": "text",
      "text": "Sounds: the diesel engine, gulls, the VHF radio hiss, rope on steel.",
      "caption": "Sound"
     },
     {
-     "id": "ex00066",
+     "id": "ex0006c",
      "type": "link",
      "url": "https://www.openstreetmap.org/#map=13/55.04/10.6",
      "caption": "The real crossing"
@@ -1441,13 +1590,13 @@
    "columns": 3
   },
   {
-   "id": "ex0004u",
+   "id": "ex00050",
    "kind": "schedule",
    "name": "Shooting schedule",
    "sourceId": "ex00001",
    "days": [
     {
-     "id": "ex0004v",
+     "id": "ex00051",
      "date": "2026-05-04",
      "call": "06:00",
      "notes": "Dawn scenes first. Fog machine on board.",
@@ -1458,7 +1607,7 @@
      ]
     },
     {
-     "id": "ex0004w",
+     "id": "ex00052",
      "date": "2026-05-05",
      "call": "07:00",
      "notes": "Ferry sailing all day. Golden hour for the last scene.",
@@ -1469,7 +1618,7 @@
      ]
     },
     {
-     "id": "ex0004x",
+     "id": "ex00053",
      "date": "2026-05-06",
      "call": "08:00",
      "notes": "",
@@ -1480,13 +1629,13 @@
    ],
    "events": [
     {
-     "id": "ex0004y",
+     "id": "ex00054",
      "date": "2026-04-28",
      "title": "Table read",
      "notes": "At the production office"
     },
     {
-     "id": "ex0004z",
+     "id": "ex00055",
      "date": "2026-04-30",
      "title": "Location scout: the Margit",
      "notes": ""
@@ -1509,10 +1658,10 @@
    }
   },
   {
-   "id": "ex00067",
+   "id": "ex0006d",
    "kind": "locmap",
    "name": "Location map",
-   "scheduleId": "ex0004u",
+   "scheduleId": "ex00050",
    "base": {
     "lat": 55.0612,
     "lng": 10.6098,
@@ -1521,14 +1670,14 @@
    "hiddenDays": []
   },
   {
-   "id": "ex0005a",
+   "id": "ex0005g",
    "kind": "budget",
    "name": "Budget",
-   "scheduleId": "ex0004u",
+   "scheduleId": "ex00050",
    "currency": "EUR",
    "manual": [
     {
-     "id": "ex0005b",
+     "id": "ex0005h",
      "group": "general",
      "label": "Catering (whole crew & cast)",
      "unit": "per shoot day",
@@ -1536,7 +1685,7 @@
      "qty": ""
     },
     {
-     "id": "ex0005c",
+     "id": "ex0005i",
      "group": "general",
      "label": "Insurance",
      "unit": "one-off",
@@ -1544,7 +1693,7 @@
      "qty": ""
     },
     {
-     "id": "ex0005d",
+     "id": "ex0005j",
      "group": "post",
      "label": "Editing",
      "unit": "per week",
@@ -1552,7 +1701,7 @@
      "qty": "2"
     },
     {
-     "id": "ex0005e",
+     "id": "ex0005k",
      "group": "post",
      "label": "Music & sound mix",
      "unit": "one-off",
@@ -1560,7 +1709,7 @@
      "qty": ""
     },
     {
-     "id": "ex0005f",
+     "id": "ex0005l",
      "group": "transport",
      "label": "Camera package rental",
      "unit": "per shoot day",
@@ -1576,7 +1725,7 @@
    "scriptId": ""
   },
   {
-   "id": "ex0005j",
+   "id": "ex0005p",
    "kind": "note",
    "name": "Ideas & research",
    "text": "Research Real ferries replaced by bridges: talk to a retired captain VHF radio etiquette: “Margit, Margit, this is…” Possible title The Last Ferry / Crossing / Margit",
@@ -1584,7 +1733,7 @@
    "about": []
   },
   {
-   "id": "ex00068",
+   "id": "ex0006e",
    "kind": "note",
    "name": "The bridge and the ferry",
    "text": "What the story is about [[ELSA]] has spent her life on the [[FERRY]]; her son [[TOMAS]] built the thing that ends it. Neither is wrong. The [[Dented thermos]] is how Elsa says sorry without saying it — she pours the last cup for Tomas. Open question: does [[NOOR]] ever see Elsa again? Maybe a postcard, kept in the [[Harbour office]]. See also [[Ideas & research]].",
@@ -1595,7 +1744,7 @@
    ]
   },
   {
-   "id": "ex0005h",
+   "id": "ex0005n",
    "kind": "note",
    "name": "Elsa — notes",
    "text": "Elsa She never says what she feels. She does things: the coffee, the steering wheel, the hand on the hull. 41 years on the same crossing Husband Jens died six years ago — he kept the engine running Doesn’t hate the bridge. Hates being thanked . “Nobody can drive a boat. You just argue with it.”",
@@ -1603,10 +1752,10 @@
    "about": [
     "ex00029"
    ],
-   "folder": "ex0005g"
+   "folder": "ex0005m"
   },
   {
-   "id": "ex0005i",
+   "id": "ex0005o",
    "kind": "note",
    "name": "Noor — notes",
    "text": "Noor Not running from something dramatic. Running because nobody noticed she was sad. Her cousin on the island doesn’t know she’s coming. The phone call on the pier is the turn: she lets her mother come and get her.",
@@ -1614,7 +1763,7 @@
    "about": [
     "ex0002a"
    ],
-   "folder": "ex0005g"
+   "folder": "ex0005m"
   }
  ],
  "catalog": [
@@ -1685,7 +1834,7 @@
      "a": "She would sail the last crossing alone, tie up, and never come back to the harbour."
     }
    ],
-   "worldRef": "ex0006a"
+   "worldRef": "ex0006g"
   },
   {
    "id": "ex0002a",
@@ -1938,23 +2087,23 @@
    "custom": [],
    "states": [
     {
-     "id": "ex00053",
+     "id": "ex00059",
      "label": "dry"
     },
     {
-     "id": "ex00054",
+     "id": "ex0005a",
      "label": "wet with spray",
      "from": "ex0000y",
      "note": "Shoulders and sleeves dark with sea water"
     },
     {
-     "id": "ex00055",
+     "id": "ex0005b",
      "label": "soaked",
      "from": "ex0001c",
      "note": "Dripping; hair wet too"
     },
     {
-     "id": "ex00056",
+     "id": "ex0005c",
      "label": "drying",
      "from": "ex0001y"
     }
@@ -2023,8 +2172,8 @@
     "kitFee": "40",
     "booking": "Only some days",
     "bookedDays": [
-     "ex0004v",
-     "ex0004w"
+     "ex00051",
+     "ex00052"
     ]
    },
    "links": {},
@@ -2052,7 +2201,7 @@
    "custom": []
   },
   {
-   "id": "ex00050",
+   "id": "ex00056",
    "category": "wardrobe",
    "name": "Her husband’s scarf",
    "description": "",
@@ -2074,7 +2223,7 @@
    "custom": []
   },
   {
-   "id": "ex00051",
+   "id": "ex00057",
    "category": "wardrobe",
    "name": "Noor’s grey hoodie",
    "description": "",
@@ -2100,11 +2249,11 @@
    "custom": [],
    "states": [
     {
-     "id": "ex00057",
+     "id": "ex0005d",
      "label": "clean"
     },
     {
-     "id": "ex00058",
+     "id": "ex0005e",
      "label": "oil stain on the cuff",
      "from": "ex0001c",
      "note": "From the wheel — left cuff"
@@ -2112,7 +2261,7 @@
    ]
   },
   {
-   "id": "ex00052",
+   "id": "ex00058",
    "category": "wardrobe",
    "name": "Tomas’s site jacket",
    "description": "",
@@ -2135,7 +2284,7 @@
    "custom": []
   },
   {
-   "id": "ex00059",
+   "id": "ex0005f",
    "category": "extras",
    "name": "Bridge crew on the pier",
    "description": "",
@@ -2165,7 +2314,7 @@
  "logline": "On the last day before a bridge replaces her ferry, a stubborn old captain finds a runaway teenager on board — and has one crossing left to make peace with her son.",
  "folders": [
   {
-   "id": "ex0005g",
+   "id": "ex0005m",
    "name": "Character notes",
    "open": true
   }
@@ -2183,7 +2332,7 @@
   "description": "Three small islands in a cold strait, a day before the bridge opens. Everyone knows everyone, and everyone has an opinion about the bridge.",
   "pages": [
    {
-    "id": "ex0006a",
+    "id": "ex0006g",
     "type": "character",
     "name": "Elsa",
     "fields": {
@@ -2199,7 +2348,7 @@
     "modified": "2026-01-08T10:00:00.000Z"
    },
    {
-    "id": "ex0006b",
+    "id": "ex0006h",
     "type": "place",
     "name": "Margit",
     "fields": {
@@ -2215,7 +2364,7 @@
     "modified": "2026-01-08T10:00:00.000Z"
    },
    {
-    "id": "ex0006c",
+    "id": "ex0006i",
     "type": "culture",
     "name": "Islanders",
     "fields": {
@@ -2229,7 +2378,7 @@
     "modified": "2026-01-08T10:00:00.000Z"
    },
    {
-    "id": "ex0006d",
+    "id": "ex0006j",
     "type": "event",
     "name": "The bridge opens",
     "fields": {
@@ -2243,7 +2392,7 @@
     "modified": "2026-01-08T10:00:00.000Z"
    },
    {
-    "id": "ex0006e",
+    "id": "ex0006k",
     "type": "event",
     "name": "The winter storm",
     "fields": {
@@ -2260,18 +2409,18 @@
   ],
   "canon": [
    {
-    "id": "ex0006f",
+    "id": "ex0006l",
     "text": "The Margit has never missed a crossing — not even the night of the storm.",
     "pages": [
-     "ex0006b",
-     "ex0006e"
+     "ex0006h",
+     "ex0006k"
     ]
    },
    {
-    "id": "ex0006g",
+    "id": "ex0006m",
     "text": "Elsa never says thank you.",
     "pages": [
-     "ex0006a"
+     "ex0006g"
     ]
    }
   ],
@@ -2281,14 +2430,14 @@
  },
  "ideas": [
   {
-   "id": "ex0006h",
+   "id": "ex0006n",
    "name": "Noor sends a postcard",
    "text": "Noor sends a postcard from the mainland a year later — of the bridge.",
    "tags": "ending",
    "at": "2026-01-10T21:14:00.000Z"
   },
   {
-   "id": "ex0006i",
+   "id": "ex0006o",
    "name": "The logbook",
    "text": "Elsa gives Tomas the logbook: every crossing since 1983, in her handwriting and his father’s.",
    "tags": "prop, payoff",

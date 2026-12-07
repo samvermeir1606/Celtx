@@ -6,8 +6,10 @@
 
   const W0 = 1200, H0 = 800;
   // symbols are drawn around (0,0), facing right; rot turns them, scale sizes them
+  // half the width of a camera's view wedge: wider for short lenses (Super 35 sensor)
+  const camW = (o) => { const f = parseFloat(o && o.lens); return f > 0 ? Math.round(136 * Math.min(4, 12.45 / f)) : 66; };
   const SYMBOLS = {
-    camera: { label: 'Camera', color: '#2f2f35', group: 'Crew', draw: (c, o) => `${o.fov !== false ? `<path d="M14,0 L150,-66 L150,66 Z" fill="${c}" fill-opacity="0.10" stroke="${c}" stroke-opacity="0.45" stroke-dasharray="5 5"/>` : ''}<rect x="-20" y="-13" width="30" height="26" rx="4" fill="${c}"/><path d="M9,-7 L23,-12 L23,12 L9,7 Z" fill="${c}"/><circle cx="-11" cy="-18" r="6" fill="none" stroke="${c}" stroke-width="3"/><circle cx="2" cy="-18" r="6" fill="none" stroke="${c}" stroke-width="3"/>` },
+    camera: { label: 'Camera', color: '#2f2f35', group: 'Crew', draw: (c, o) => `${o.fov !== false ? `<path d="M14,0 L150,${-camW(o)} L150,${camW(o)} Z" fill="${c}" fill-opacity="0.10" stroke="${c}" stroke-opacity="0.45" stroke-dasharray="5 5"/>` : ''}<rect x="-20" y="-13" width="30" height="26" rx="4" fill="${c}"/><path d="M9,-7 L23,-12 L23,12 L9,7 Z" fill="${c}"/><circle cx="-11" cy="-18" r="6" fill="none" stroke="${c}" stroke-width="3"/><circle cx="2" cy="-18" r="6" fill="none" stroke="${c}" stroke-width="3"/>` },
     light: { label: 'Light', color: '#e8a33d', group: 'Crew', draw: (c, o) => `${o.fov !== false ? `<path d="M10,0 L120,-44 L120,44 Z" fill="#ffc53d" fill-opacity="0.22"/>` : ''}<circle r="12" fill="${c}" stroke="#7a5200" stroke-width="2"/><rect x="10" y="-14" width="5" height="28" rx="2" fill="#7a5200"/>` },
     mic: { label: 'Boom mic', color: '#555', group: 'Crew', draw: (c) => `<line x1="-36" y1="0" x2="14" y2="0" stroke="${c}" stroke-width="3"/><ellipse cx="22" cy="0" rx="10" ry="6" fill="${c}"/>` },
     person: { label: 'Actor', color: '#2f6fd6', group: 'People', draw: (c) => `<ellipse rx="11" ry="19" fill="${c}"/><circle r="9" fill="${c}" stroke="#fff" stroke-width="2"/><path d="M8,-4 L15,0 L8,4 Z" fill="#fff"/>` },
@@ -321,6 +323,8 @@
             h('p', { class: 'muted small' }, 'Click a camera, actor or set piece in the palette to add it, then drag it into place. Drag the round handle to aim a camera or turn an actor. Walls, arrows and areas: pick the tool and drag on the plan.')),
           sec(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.settings.grid, onchange: (e) => { d.settings.grid = e.target.checked; changed(); draw(); } }), ' Show grid'),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.settings.snap, onchange: (e) => { d.settings.snap = e.target.checked; changed(); } }), ' Snap to the grid'),
+            h('label', { class: 'lbl' }, 'One grid square is'),
+            h('select', { class: 'select', title: 'The scale of the plan: used to work out shot sizes from the camera', onchange: (e) => { d.settings.pxPerM = 40 / +e.target.value; changed(); } }, [0.25, 0.5, 1, 2].map((m) => h('option', { value: m, selected: Math.abs(40 / (d.settings.pxPerM || 80) - m) < 0.01 }, m + ' m'))),
             h('label', { class: 'lbl' }, 'Plan size'),
             h('select', { class: 'select', onchange: (e) => { const [w, hh] = e.target.value.split('x').map(Number); d.settings.w = w; d.settings.h = hh; changed(); draw(); } },
               [[1200, 800, 'Room'], [1600, 1000, 'Large'], [2400, 1400, 'Location'], [800, 800, 'Square']].map(([w, hh, l]) => h('option', { value: w + 'x' + hh, selected: d.settings.w === w && d.settings.h === hh }, `${l} (${w} × ${hh})`)))),
@@ -342,7 +346,9 @@
           h('input', { type: 'range', min: -180, max: 180, step: 5, value: it.rot || 0, oninput: (e) => { set('rot', +e.target.value); e.target.previousSibling.textContent = `Turn (${e.target.value}°)`; } }),
           h('label', { class: 'lbl' }, 'Size'),
           h('input', { type: 'range', min: 0.4, max: 3, step: 0.1, value: it.scale || 1, oninput: (e) => set('scale', +e.target.value) }),
-          it.type === 'camera' || it.type === 'light' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: it.fov !== false, onchange: (e) => set('fov', e.target.checked) }), it.type === 'camera' ? ' Show what the camera sees' : ' Show the light beam') : null));
+          it.type === 'camera' || it.type === 'light' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: it.fov !== false, onchange: (e) => set('fov', e.target.checked) }), it.type === 'camera' ? ' Show what the camera sees' : ' Show the light beam') : null,
+          it.type === 'camera' ? [h('label', { class: 'lbl' }, 'Lens'), h('select', { class: 'select', onchange: (e) => set('lens', e.target.value) }, [['', '—'], ...[14, 18, 24, 28, 35, 50, 65, 85, 100, 135].map((mm) => [String(mm), mm + 'mm'])].map(([v, l]) => h('option', { value: v, selected: String(it.lens || '') === v }, l))),
+            h('p', { class: 'muted small' }, 'The wedge shows what this lens sees. A shot linked to this setup works out its size from the lens and how far away the actors stand.')] : null));
       }
       if (isLine(it.type) || it.type === 'rect' || it.type === 'ellipse') kids.push(sec(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: it.type === 'arrow' ? it.dashed !== false : !!it.dashed, onchange: (e) => set('dashed', e.target.checked) }), ' Dashed')));
       if (it.type === 'image') kids.push(sec(h('label', { class: 'lbl' }, 'See-through'), h('input', { type: 'range', min: 0.15, max: 1, step: 0.05, value: it.opacity == null ? 1 : it.opacity, oninput: (e) => set('opacity', +e.target.value) }), h('p', { class: 'muted small' }, 'Pictures sit at the back, so you can draw over a floor plan or a photo of the location.')));

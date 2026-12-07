@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 global.window = {};
 global.document = { addEventListener() {} };
 if (typeof navigator === 'undefined') global.navigator = { language: 'en' };
-for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph', 'series', 'branch']) {
+for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph', 'series', 'branch', 'shots']) {
   new Function(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'))();
 }
 const SD = window.SD;
@@ -263,6 +263,18 @@ T: FADE OUT.
     SD.newShot({ caption: 'Fog on the water. The bridge, almost closed, far away.', shotType: 'EWS', move: 'Static', duration: 5, audio: 'Gulls, distant crane' }),
     SD.newShot({ caption: 'Elsa coils the mooring line.', shotType: 'MS', move: 'Handheld', duration: 4 }),
     SD.newShot({ caption: 'Her hand on the hull.', shotType: 'ECU', move: 'Static', duration: 3, audio: 'ELSA: One more. Then you can sleep.' }));
+  // the lined script: which lines each shot of scene 1 covers
+  {
+    const L = SD.shots.sceneLines(sp, sb.sequences[0].sceneId);
+    const [a, b, c] = sb.sequences[0].shots;
+    a.covers = { from: L[0].id, to: L[1].id };
+    b.covers = { from: L[2].id, to: L[3].id };
+    c.covers = { from: L[3].id, to: L[L.length - 1].id };
+    a.takes = [{ n: 1, mark: 'ng', note: 'Fog lifted', t: '' }, { n: 2, mark: 'good', note: '', t: '' }];
+    a.done = true;
+  }
+  // scene 2: standard dialogue coverage
+  sb.sequences[1].shots.push(...SD.shots.coverageShots(SD.shots.COVERAGE[0], SD.shots.sceneSpeakers(sp, sb.sequences[1].sceneId), sp, sb.sequences[1].sceneId));
   sb.sequences[2].shots.push(
     SD.newShot({ caption: 'Elsa walks the deck between the vehicles, checking straps.', shotType: 'WS', move: 'Tracking', lens: '24mm', duration: 6, setupRef: { sketch: sk.id, setup: s1.id } }),
     SD.newShot({ caption: 'The van door flies open: Noor stares back.', shotType: 'MCU', move: 'Static', lens: '50mm', duration: 3, setupRef: { sketch: sk.id, setup: s2.id }, audio: 'Phone buzzing' }));
@@ -619,6 +631,16 @@ She dips her pen. Hesitates. Then draws one new line past the edge.
   const cols = [[pier], [help, police], [ferry, endPolice], [hide, confront], [truth, endBad], [endGood]];
   cols.forEach((col, k) => col.forEach((n, i) => { n.x = 40 + k * 300; n.y = 40 + i * 150; }));
   p.documents = [d];
+  // two scenes are cutscenes, storyboarded shot by shot
+  pier.cutscene = true;
+  endGood.cutscene = true;
+  const cut1 = SD.shots.makeCutscene(p, d, pier).seq;
+  Object.assign(cut1.shots[0], { shotType: 'EST', lens: '18mm', gear: 'Drone', move: 'Crane', duration: 4, caption: 'Establishing: the harbour pier in fog, descending to the water' });
+  Object.assign(cut1.shots[1], { shotType: 'WS', lens: '24mm', gear: 'Tripod', duration: 4 });
+  Object.assign(cut1.shots[2], { lens: '85mm', gear: 'Tripod', angle: 'Low angle' });
+  const cut2 = SD.shots.makeCutscene(p, d, endGood).seq;
+  cut2.shots[0].shotType = 'WS';
+  cut2.shots.push(SD.newShot({ shotType: 'AER', caption: 'The ferry slips into the fog. Pull back until it is gone.', lens: '24mm', gear: 'Drone', move: 'Dolly out', duration: 6 }));
   p.logline = 'On a foggy night a girl climbs out of the sea and begs you not to call anyone. Every choice decides who leaves on the last ferry.';
   save('low-tide-game.scriptdesk', p);
 }

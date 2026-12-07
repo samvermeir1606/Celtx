@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "The Lantern",
- "created": "2026-12-02T09:06:13.076Z",
- "modified": "2026-12-02T09:06:13.076Z",
+ "created": "2026-12-04T10:42:15.188Z",
+ "modified": "2026-12-04T10:42:15.188Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": false,
@@ -11,7 +11,7 @@
  },
  "documents": [
   {
-   "id": "ex0009o",
+   "id": "ex000a0",
    "kind": "script",
    "scriptType": "audioplay",
    "name": "The Lantern",
@@ -27,97 +27,97 @@
    },
    "elements": [
     {
-     "id": "ex0009q",
+     "id": "ex000a2",
      "type": "scene",
      "text": "SCENE 1. A LIGHTHOUSE. NIGHT."
     },
     {
-     "id": "ex0009r",
+     "id": "ex000a3",
      "type": "sound",
      "text": "WIND HOWLS AROUND STONE. A HEAVY DOOR SLAMS."
     },
     {
-     "id": "ex0009s",
+     "id": "ex000a4",
      "type": "music",
      "text": "A LOW CELLO NOTE, HELD."
     },
     {
-     "id": "ex0009t",
+     "id": "ex000a5",
      "type": "action",
      "text": "Footsteps on an iron spiral staircase, climbing, slowing."
     },
     {
-     "id": "ex0009u",
-     "type": "character",
-     "text": "GRETA"
-    },
-    {
-     "id": "ex0009v",
-     "type": "parenthetical",
-     "text": "(out of breath)"
-    },
-    {
-     "id": "ex0009w",
-     "type": "dialogue",
-     "text": "Two hundred and twelve steps. Every night for thirty years, and I still count them."
-    },
-    {
-     "id": "ex0009x",
-     "type": "sound",
-     "text": "A MATCH STRIKES. A HISS AS THE LAMP CATCHES."
-    },
-    {
-     "id": "ex0009y",
-     "type": "character",
-     "text": "GRETA"
-    },
-    {
-     "id": "ex0009z",
-     "type": "dialogue",
-     "text": "There you are, old friend. Let's see who's out there tonight."
-    },
-    {
-     "id": "ex000a0",
-     "type": "sound",
-     "text": "FAINT, FAR OFF — A SHIP'S HORN. ONCE. TWICE."
-    },
-    {
-     "id": "ex000a1",
-     "type": "character",
-     "text": "GRETA"
-    },
-    {
-     "id": "ex000a2",
-     "type": "parenthetical",
-     "text": "(sharp)"
-    },
-    {
-     "id": "ex000a3",
-     "type": "dialogue",
-     "text": "That's not a ship I know."
-    },
-    {
-     "id": "ex000a4",
-     "type": "scene",
-     "text": "SCENE 2. THE LANTERN ROOM. LATER."
-    },
-    {
-     "id": "ex000a5",
-     "type": "sound",
-     "text": "THE LAMP TURNS WITH A SLOW MECHANICAL TICK."
-    },
-    {
      "id": "ex000a6",
      "type": "character",
-     "text": "RADIO VOICE"
+     "text": "GRETA"
     },
     {
      "id": "ex000a7",
      "type": "parenthetical",
-     "text": "(distorted, through static)"
+     "text": "(out of breath)"
     },
     {
      "id": "ex000a8",
+     "type": "dialogue",
+     "text": "Two hundred and twelve steps. Every night for thirty years, and I still count them."
+    },
+    {
+     "id": "ex000a9",
+     "type": "sound",
+     "text": "A MATCH STRIKES. A HISS AS THE LAMP CATCHES."
+    },
+    {
+     "id": "ex000aa",
+     "type": "character",
+     "text": "GRETA"
+    },
+    {
+     "id": "ex000ab",
+     "type": "dialogue",
+     "text": "There you are, old friend. Let's see who's out there tonight."
+    },
+    {
+     "id": "ex000ac",
+     "type": "sound",
+     "text": "FAINT, FAR OFF — A SHIP'S HORN. ONCE. TWICE."
+    },
+    {
+     "id": "ex000ad",
+     "type": "character",
+     "text": "GRETA"
+    },
+    {
+     "id": "ex000ae",
+     "type": "parenthetical",
+     "text": "(sharp)"
+    },
+    {
+     "id": "ex000af",
+     "type": "dialogue",
+     "text": "That's not a ship I know."
+    },
+    {
+     "id": "ex000ag",
+     "type": "scene",
+     "text": "SCENE 2. THE LANTERN ROOM. LATER."
+    },
+    {
+     "id": "ex000ah",
+     "type": "sound",
+     "text": "THE LAMP TURNS WITH A SLOW MECHANICAL TICK."
+    },
+    {
+     "id": "ex000ai",
+     "type": "character",
+     "text": "RADIO VOICE"
+    },
+    {
+     "id": "ex000aj",
+     "type": "parenthetical",
+     "text": "(distorted, through static)"
+    },
+    {
+     "id": "ex000ak",
      "type": "dialogue",
      "text": "Lighthouse... lighthouse, this is the Esperanza... we see your light... we've been seeing it for sixty years...",
      "fmt": [
@@ -129,22 +129,22 @@
      ]
     },
     {
-     "id": "ex000a9",
+     "id": "ex000al",
      "type": "music",
      "text": "THE CELLO RISES, UNEASY."
     },
     {
-     "id": "ex000aa",
+     "id": "ex000am",
      "type": "character",
      "text": "GRETA"
     },
     {
-     "id": "ex000ab",
+     "id": "ex000an",
      "type": "dialogue",
      "text": "The Esperanza sank in nineteen sixty-four."
     },
     {
-     "id": "ex000ac",
+     "id": "ex000ao",
      "type": "sound",
      "text": "STATIC SWALLOWS THE VOICE. ONLY WIND."
     }
@@ -153,7 +153,7 @@
  ],
  "catalog": [
   {
-   "id": "ex000af",
+   "id": "ex000ar",
    "category": "character",
    "name": "GRETA",
    "description": "The last lighthouse keeper on the coast.",
@@ -166,7 +166,7 @@
    "custom": []
   },
   {
-   "id": "ex000ag",
+   "id": "ex000as",
    "category": "character",
    "name": "RADIO VOICE",
    "description": "",
@@ -177,7 +177,7 @@
    "custom": []
   },
   {
-   "id": "ex000ah",
+   "id": "ex000at",
    "category": "sound",
    "name": "Wind and storm bed",
    "description": "",
@@ -190,7 +190,7 @@
    "custom": []
   },
   {
-   "id": "ex000ai",
+   "id": "ex000au",
    "category": "music",
    "name": "Solo cello theme",
    "description": "",

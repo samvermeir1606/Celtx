@@ -735,7 +735,7 @@
       return;
     }
     if (d.kind === 'storyboard') {
-      tabs.replaceChildren(...[['board', 'Board'], ['list', 'Shot list'], ['setups', 'Shooting order']].map(([v, label]) => h('button', {
+      tabs.replaceChildren(...[['board', 'Board'], ['list', 'Shot list'], ['setups', 'Shooting order'], ['lined', 'Lined script']].map(([v, label]) => h('button', {
         class: 'tab' + ((state.sbTab || 'board') === v ? ' active' : ''),
         onclick: () => { state.sbTab = v; renderView(); },
       }, label)));
@@ -1480,9 +1480,80 @@
   const sbShotNo = (d, seq, index) => SD.storyboardNumbers(state.project, d).get(seq.id) + SD.shotLetters(index);
   const sbFrameKids = (shot, empty) => [
     shot.image ? h('img', { src: shot.image, alt: '' }) : null,
+    shot.composed ? h('img', { class: 'sb-drawing sb-composed', src: shot.composed, alt: '' }) : null,
     shot.drawing ? h('img', { class: 'sb-drawing', src: shot.drawing, alt: '' }) : null,
-    !shot.image && !shot.drawing && empty ? h('span', { class: 'sb-frame-empty' }, empty) : null,
+    !shot.image && !shot.drawing && !shot.composed && empty ? h('span', { class: 'sb-frame-empty' }, empty) : null,
   ];
+  // the people in a sequence: who speaks in its scene, or in its shots
+  function sbNames(d, seq) {
+    const script = sbSource(d);
+    const out = script && seq.sceneId ? SD.shots.sceneSpeakers(script, seq.sceneId) : [];
+    for (const x of seq.shots) for (const l of SD.shots.dialogueOf(x)) if (!out.includes(l.who)) out.push(l.who);
+    if (seq.branch) {
+      const bd = state.project.documents.find((x) => x.id === seq.branch.doc);
+      const n = bd && bd.nodes.find((x) => x.id === seq.branch.node);
+      if (n) for (const m of n.text.matchAll(/^([A-ZÀ-Þ][A-ZÀ-Þ0-9 .'’-]{1,30})\s*$/gm)) { const w = m[1].trim(); if (!/^(INT|EXT)\b/.test(w) && !out.includes(w)) out.push(w); }
+    }
+    return out;
+  }
+  // coverage templates for a sequence
+  function sbCoverageMenu(anchor, d, seq, done) {
+    const names = sbNames(d, seq);
+    const script = sbSource(d);
+    popupMenu(anchor, [
+      { label: names.length ? 'People in this scene: ' + names.slice(0, 5).join(', ') : 'No speaking parts found — names are placeholders', disabled: true },
+      '-',
+      ...SD.shots.COVERAGE.map((t) => ({
+        label: t.label + ' — ' + t.help,
+        run: () => {
+          const shots = SD.shots.coverageShots(t, names, script, seq.sceneId);
+          seq.shots.push(...shots);
+          state.sbSel = { doc: d.id, seq: seq.id, shot: shots[0].id };
+          markDirty();
+          toast(`Added ${shots.length} shots. Shots with the same setup number are filmed from the same camera position.`);
+          done();
+        },
+      })),
+    ]);
+  }
+  const sbCompose = (d, seq, shot, ui) => {
+    const f = sbFind(d, shot.id);
+    return SD.shots.compose(d, shot, { no: f ? sbShotNo(d, f.seq, f.index) : '', names: sbNames(d, seq), changed: () => ui.changed(), sync: (field) => ui.sync(shot, field) });
+  };
+  // all shots in order, with their numbers
+  const sbFlat = (d, onlySeq) => { const nums = SD.storyboardNumbers(state.project, d); return d.sequences.filter((s) => !onlySeq || s.id === onlySeq).flatMap((seq) => seq.shots.map((shot, i) => ({ seq, shot, no: nums.get(seq.id) + SD.shotLetters(i) }))); };
+  function sbViewfinder(d, fromShotId) {
+    const list = sbFlat(d);
+    if (!list.length) { toast('Add shots first: the viewfinder shows one shot at a time.'); return; }
+    SD.shots.viewfinder({
+      list, ratio: SD.FRAME_RATIOS[d.ratio], at: Math.max(0, list.findIndex((x) => x.shot.id === fromShotId)),
+      save: (shot, url, lens) => { shot.image = url; if (!shot.lens) shot.lens = lens; markDirty(); if (state.sbRefresh) state.sbRefresh(); },
+    });
+  }
+  function sbExportMenu(anchor, d) {
+    const nums = SD.storyboardNumbers(state.project, d);
+    const game = d.sequences.some((s) => s.branch);
+    popupMenu(anchor, [
+      { label: 'Print or PDF…', run: () => printStoryboard(d) },
+      { label: 'Shot list (CSV spreadsheet)', run: () => download(safeName(d.name) + ' - shot list.csv', sbShotListCSV(d), 'text/csv;charset=utf-8') },
+      { label: 'Animatic as a video…', run: () => SD.shots.exportVideo({ list: sbFlat(d), ratio: SD.FRAME_RATIOS[d.ratio], name: d.name, guide: d.guide }) },
+      '-',
+      { label: (game ? '🎮 ' : '') + 'Cutscene sheet for Unity / a game engine (JSON)…', run: async () => {
+        const cImg = h('input', { type: 'checkbox' });
+        const cGame = h('input', { type: 'checkbox', checked: game, disabled: !game });
+        const ok = await modal({ title: 'Cutscene sheet', body: h('div', { class: 'print-opts' },
+          h('p', { class: 'muted small' }, 'Every sequence becomes a cutscene: its shots with start times, lengths, shot size, focal length, angle, camera move and rig, and every line of dialogue with a voice-over ID. Whoever builds it in Unity Timeline / Cinemachine or Unreal Sequencer can follow it shot by shot.'),
+          h('label', { class: 'check' }, cGame, ' Only sequences that are cutscenes of a branching story'),
+          h('label', { class: 'check' }, cImg, ' Put the pictures in the file (bigger file)')),
+          buttons: [{ label: 'Cancel', value: false }, { label: 'Voice lines (CSV)', value: 'vo' }, { label: 'Download JSON', value: true, primary: true }] });
+        if (!ok) return;
+        const sheet = SD.shots.cutsceneSheet(state.project, d, nums, { images: cImg.checked, onlyGame: cGame.checked });
+        if (!sheet.cutscenes.length) { toast('There are no shots to export.'); return; }
+        if (ok === 'vo') download(safeName(d.name) + ' - voice lines.csv', SD.shots.voiceLinesCSV(sheet), 'text/csv;charset=utf-8');
+        else download(safeName(d.name) + ' - cutscenes.json', JSON.stringify(sheet, null, 2), 'application/json');
+      } },
+    ]);
+  }
   const isImageFile = (f) => f && /^image\//.test(f.type);
 
   function storyboardToolbar(d) {
@@ -1492,9 +1563,10 @@
       h('button', { class: 'btn small', onclick: () => { sbAddShot(d); refresh(); } }, '+ Shot'),
       h('button', { class: 'btn small', title: 'Make a sequence for every scene of a script', onclick: (e) => sbBuildMenu(e.currentTarget, d, refresh) }, d.sourceId ? '⟳ Update from script' : 'Build from script…'),
       h('div', { class: 'tb-group' },
-        h('button', { class: 'btn ghost small', title: 'Play the shots one after another, like an animatic', onclick: () => sbPlay(d) }, '▶ Play'),
-        h('button', { class: 'btn ghost small', title: 'Download the shot list as a spreadsheet (CSV)', onclick: () => download(safeName(d.name) + ' - shot list.csv', sbShotListCSV(d), 'text/csv;charset=utf-8') }, 'CSV'),
-        h('button', { class: 'btn ghost small', title: 'Print or save as PDF (Ctrl+P)', onclick: () => printStoryboard(d) }, 'Print')),
+        h('button', { class: 'btn ghost small', title: 'Play the shots one after another, like an animatic — with voices or your guide track', onclick: () => sbPlay(d, sbSel(d).shot) }, '▶ Play'),
+        h('button', { class: 'btn ghost small', title: 'Use your phone or webcam as a viewfinder: frame the shot on location and take its picture', onclick: () => sbViewfinder(d, sbSel(d).shot) }, '📷 Viewfinder'),
+        h('button', { class: 'btn ghost small', title: 'On set: the day’s shots in shooting order, with takes and notes', onclick: () => SD.shots.onSet(d, { nums: SD.storyboardNumbers(state.project, d), changed: () => markDirty(), refresh: () => state.sbRefresh && state.sbRefresh() }) }, '🎬 On set'),
+        h('button', { class: 'btn ghost small', title: 'Print, CSV, video, cutscene sheet', onclick: (e) => sbExportMenu(e.currentTarget, d) }, 'Export ▾')),
     ];
   }
 
@@ -1568,7 +1640,7 @@
 
     const draw = () => {
       const top = canvas.scrollTop;
-      canvas.replaceChildren(tab === 'list' ? sbList(d, ui) : tab === 'setups' ? sbSetups(d, ui) : sbBoard(d, ui));
+      canvas.replaceChildren(tab === 'list' ? sbList(d, ui) : tab === 'setups' ? sbSetups(d, ui) : tab === 'lined' ? SD.shots.linedView(d, { script: sbSource(d), nums: SD.storyboardNumbers(state.project, d), selShot: sbSel(d).shot, select: (seq, shot) => { state.sbSel = { doc: d.id, seq, shot }; ui.full(); }, changed: () => ui.changed(), full: () => ui.full() }) : sbBoard(d, ui));
       canvas.scrollTop = top;
     };
     const drawPanel = () => panel.replaceChildren(...sbPanel(d, ui));
@@ -1589,7 +1661,7 @@
         for (const el of shell.querySelectorAll(`[data-shot="${shot.id}"][data-field="${field}"]`)) if (el !== document.activeElement) el.value = shot[field] == null ? '' : shot[field];
         for (const el of shell.querySelectorAll(`[data-shot="${shot.id}"][data-meta]`)) el.textContent = sbMeta(shot);
         if (field === 'duration') for (const el of shell.querySelectorAll('[data-total]')) el.textContent = SD.formatSeconds(SD.storyboardStats(d).seconds);
-        if (field === 'image' || field === 'drawing' || field === 'diagram') {
+        if (field === 'image' || field === 'drawing' || field === 'diagram' || field === 'composed') {
           for (const el of shell.querySelectorAll(`[data-shot="${shot.id}"][data-frame]`)) el.replaceChildren(...sbFrameKids(shot, el.dataset.frame));
           drawPanel();
         }
@@ -1791,8 +1863,14 @@
     if (sk && st) {
       const box = h('button', { class: 'sb-diagram live', title: 'Open this setup in the sketch', onclick: () => SD.sketchSetups.open(sk.id, st.id) });
       box.innerHTML = SD.sketchSVG(sk, { forExport: true, setup: st.id });
+      const info = SD.shots.setupInfo(state.project, shot);
+      const cross = SD.shots.lineCrossings(state.project, seq).get(shot.id);
       parts.push(box,
         h('p', { class: 'muted small' }, `“${st.name}” in 📐 ${sk.name}. Changes you make there show up here.`),
+        info && info.size ? h('div', { class: 'sb-camnote' }, `The camera sees ${info.person.label || 'someone'} at ${info.metres} m with a ${info.focal}mm lens: about ${/^e/i.test(SD.shotTypeLabel(info.size)) ? 'an' : 'a'} `, h('b', {}, SD.shotTypeLabel(info.size).toLowerCase() + ' (' + info.size + ')'), '. ',
+          shot.shotType !== info.size ? h('button', { class: 'btn ghost small', onclick: () => { shot.shotType = info.size; if (!shot.lens) shot.lens = info.focal + 'mm'; ui.changed(); ui.full(); } }, 'Use ' + info.size) : null)
+          : info && info.cam ? h('p', { class: 'muted small' }, 'Nobody stands in front of the camera in this setup.') : null,
+        cross ? h('p', { class: 'warn small' }, `⚠ The camera crossed the 180° line since shot ${sbShotNo(d, seq, cross.prevIndex)}: ${cross.a} and ${cross.b} swap sides on screen. Keep the camera on one side of the line between them, or show the move.`) : null,
         h('div', { class: 'row-gap' },
           h('button', { class: 'btn small', onclick: () => SD.sketchSetups.open(sk.id, st.id) }, 'Open setup'),
           sketches.some((x) => x.setups.length > 1) ? h('button', { class: 'btn ghost small', onclick: (e) => linkMenu(e.currentTarget) }, 'Use another…') : null,
@@ -1837,6 +1915,7 @@
           h('span', { class: 'muted small' }, `${seq.shots.length} shot${seq.shots.length === 1 ? '' : 's'}` + (secs ? ' · ' + SD.formatSeconds(secs) : '')),
           h('span', { class: 'push-right row-gap' },
             !seq.shots.length && script && seq.sceneId && !seq.orphan ? h('button', { class: 'btn ghost small', title: 'One shot per action paragraph and speaker', onclick: () => sbDraft(d, seq, ui.full) }, 'Draft shots from the scene') : null,
+            h('button', { class: 'btn ghost small', title: 'Add the usual shots for this kind of scene: master, over-the-shoulders, singles…', onclick: (e) => sbCoverageMenu(e.currentTarget, d, seq, ui.full) }, '+ Coverage'),
             h('button', { class: 'btn ghost small', onclick: () => { sbAddShot(d, seq); ui.full(); } }, '+ Shot'))),
         h('div', { class: 'sb-shots', dataset: { seq: seq.id } },
           seq.shots.map((shot, i) => sbCard(d, seq, shot, i, nums, sel, ui)),
@@ -1846,6 +1925,7 @@
     return board;
   }
 
+  const sbCrossed = (seq) => SD.shots.lineCrossings(state.project, seq);
   function sbCard(d, seq, shot, i, nums, sel, ui) {
     const no = nums.get(seq.id) + SD.shotLetters(i);
     const pick = () => ui.select({ seq: seq.id, shot: shot.id });
@@ -1855,10 +1935,14 @@
       h('div', { class: 'sb-card-head' },
         h('span', { class: 'sb-no' }, no),
         h('span', { class: 'sb-meta', dataset: { shot: shot.id, meta: '1' } }, sbMeta(shot)),
+        (shot.takes || []).length ? h('span', { class: 'sb-takes', title: 'Takes filmed' + ((shot.takes || []).some((t) => t.mark === 'good') ? ', with a good take' : '') }, (shot.takes.some((t) => t.mark === 'good') ? '★' : '') + shot.takes.length + 'T') : null,
+        sbCrossed(seq).has(shot.id) ? h('span', { class: 'sb-cross', title: 'The camera crossed the 180° line since the shot before' }, '⚠ 180°') : null,
         h('button', {
           class: 'icon-btn sb-more', title: 'More…', 'aria-label': 'Shot options',
           onclick: (e) => popupMenu(e.currentTarget, [
             { label: 'Picture…', run: () => sbPickImage(shot, ui) },
+            { label: 'Take the picture with the viewfinder…', run: () => sbViewfinder(d, shot.id) },
+            { label: 'Compose with figures…', run: () => sbCompose(d, seq, shot, ui) },
             { label: 'Draw…', run: () => sbDraw(d, shot, ui) },
             { label: 'Play from here', run: () => sbPlay(d, shot.id) },
             '-',
@@ -1900,6 +1984,22 @@
         h('tfoot', {}, h('tr', {}, h('td', { colspan: 9 }, `${st.shots} shots`), h('td', { dataset: { total: '1' } }, SD.formatSeconds(st.seconds)), h('td', { colspan: 3 })))));
   }
 
+  // a sequence that is the cutscene of a scene in a branching story
+  function sbCutscenePanel(d, seq, ui) {
+    const bd = state.project.documents.find((x) => x.id === seq.branch.doc);
+    const n = bd && bd.nodes.find((x) => x.id === seq.branch.node);
+    if (!n) return h('div', { class: 'ins-section' }, h('p', { class: 'warn small' }, 'The game scene this cutscene belonged to was deleted.'));
+    const into = bd.nodes.filter((x) => x.choices.some((c) => c.to === n.id));
+    return h('div', { class: 'ins-section sb-cutscene' },
+      h('div', { class: 'lbl' }, '🎮 Cutscene in “' + bd.name + '”'),
+      h('p', { class: 'small' }, h('b', {}, n.title || 'Untitled scene'), n.ending ? ' — an ending' + (n.endName ? ': ' + n.endName : '') : ''),
+      into.length ? h('div', { class: 'small' }, h('span', { class: 'muted' }, 'The player gets here from:'), h('ul', {}, into.map((x) => { const c = x.choices.find((k) => k.to === n.id); return h('li', {}, (x.title || 'a scene') + ' → “' + (c.text || '…') + '”', c.cond ? h('code', { class: 'br-code' }, ' if ' + c.cond) : null); }))) : h('p', { class: 'muted small' }, n.id === bd.start ? 'This is where the game starts.' : 'No choice leads here yet.'),
+      n.set ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'When it plays: '), h('code', {}, n.set)) : null,
+      h('div', { class: 'row-gap' },
+        h('button', { class: 'btn small', onclick: () => SD.branchOpen && SD.branchOpen(bd.id, n.id) }, 'Open the game scene'),
+        h('button', { class: 'btn ghost small', title: 'Add shots drafted from the text of the game scene', onclick: () => { const add = SD.shots.draftFromText(n.text); seq.shots.push(...add); ui.changed(); ui.full(); toast('Drafted ' + add.length + ' shots from the scene.'); } }, 'Draft shots from its text')));
+  }
+
   function sbPanel(d, ui) {
     const sec = (...kids) => h('div', { class: 'ins-section' }, ...kids);
     const sel = sbSel(d);
@@ -1913,6 +2013,8 @@
           h('div', { class: 'sb-frame big', style: `--ratio:${SD.FRAME_RATIOS[d.ratio]}`, dataset: { shot: shot.id, frame: 'No picture yet' }, ondblclick: () => sbPickImage(shot, ui) }, sbFrameKids(shot, 'No picture yet')),
           h('div', { class: 'row-gap' },
             h('button', { class: 'btn small', onclick: () => sbPickImage(shot, ui) }, shot.image ? 'Change picture…' : 'Picture…'),
+            h('button', { class: 'btn small', title: 'Take the picture with your phone or webcam, framed for this shot', onclick: () => sbViewfinder(d, shot.id) }, '📷'),
+            h('button', { class: 'btn small', title: 'Place simple figures in the frame — no drawing needed', onclick: () => sbCompose(d, seq, shot, ui) }, shot.composed ? '🧍 Edit figures' : '🧍 Figures'),
             h('button', { class: 'btn small', onclick: () => sbDraw(d, shot, ui) }, shot.drawing ? '✏️ Edit drawing' : '✏️ Draw'),
             shot.image ? h('button', { class: 'btn ghost small', onclick: () => { shot.image = ''; ui.changed(); ui.sync(shot, 'image'); } }, 'Remove picture') : null,
             shot.drawing ? h('button', { class: 'btn ghost small', onclick: () => { shot.drawing = ''; ui.changed(); ui.sync(shot, 'drawing'); } }, 'Clear drawing') : null)),
@@ -1931,6 +2033,9 @@
           sbField('textarea', shot, 'audio', ui, { class: 'input', rows: 2, placeholder: 'Lines, music, effects' }),
           h('label', { class: 'lbl' }, 'Notes'),
           sbField('textarea', shot, 'notes', ui, { class: 'input', rows: 2, placeholder: 'Lighting, props, VFX…' })),
+        (shot.takes || []).length ? sec(h('label', { class: 'lbl' }, 'Takes'),
+          h('div', { class: 'sb-take-list' }, shot.takes.map((t) => h('span', { class: 'os-take small ' + (t.mark || ''), title: t.note || '' }, 'T' + t.n + (t.mark === 'good' ? ' ★' : t.mark === 'ng' ? ' ✗' : '')))),
+          shot.takes.some((t) => t.note) ? h('ul', { class: 'small sb-take-notes' }, shot.takes.filter((t) => t.note).map((t) => h('li', {}, h('b', {}, 'T' + t.n + ' '), t.note))) : null) : null,
         sbSetupSection(d, seq, shot, index, no, ui),
         sec(h('div', { class: 'row-gap' },
           h('button', { class: 'btn small', disabled: index === 0, title: 'Move earlier', onclick: () => { seq.shots.splice(index, 1); seq.shots.splice(index - 1, 0, shot); ui.changed(); ui.full(); } }, '←'),
@@ -1950,8 +2055,11 @@
           h('textarea', { class: 'input', rows: 2, value: seq.title, placeholder: 'Name this sequence', oninput: (e) => { seq.title = e.target.value; if (seq.sceneId) seq.customTitle = true; ui.changed(); const t = document.querySelector(`[data-seqhead="${seq.id}"] .sb-seq-name`); if (t) t.textContent = seq.title || 'Untitled sequence'; } }),
           scene && scene.el.synopsis ? h('p', { class: 'muted small' }, scene.el.synopsis) : null,
           h('p', { class: 'muted small' }, `${seq.shots.length} shots` + (secs ? ` · ${SD.formatSeconds(secs)}` : '') + (scene ? ` · ${SD.eighths(scene.lines)} pages of script` : ''))),
+        seq.branch ? sbCutscenePanel(d, seq, ui) : null,
         sec(h('div', { class: 'row-gap' },
           h('button', { class: 'btn small', onclick: () => { sbAddShot(d, seq); ui.full(); } }, '+ Shot'),
+          h('button', { class: 'btn small', title: 'Add the usual shots for this kind of scene', onclick: (e) => sbCoverageMenu(e.currentTarget, d, seq, ui.full) }, '+ Coverage…'),
+          h('button', { class: 'btn small', onclick: () => sbPlay(d, null, seq.id) }, '▶ Play this'),
           scene ? h('button', { class: 'btn small', title: 'One shot per action paragraph and speaker', onclick: () => sbDraft(d, seq, ui.full) }, 'Draft shots from the scene') : null,
           scene ? h('button', { class: 'btn small', onclick: () => { state.docId = script.id; state.view = 'script'; renderDocList(); renderView(); requestAnimationFrame(() => editor.goTo(seq.sceneId)); } }, 'Go to scene') : null),
         h('div', { class: 'row-gap' },
@@ -2069,40 +2177,77 @@
   }
 
   // ---------- play (animatic) ----------
-  function sbPlay(d, fromShotId) {
-    const nums = SD.storyboardNumbers(state.project, d);
-    const list = d.sequences.flatMap((seq) => seq.shots.map((shot, i) => ({ seq, shot, no: nums.get(seq.id) + SD.shotLetters(i) })));
+  const ANIM_KEY = 'scriptdesk.animatic';
+  function sbPlay(d, fromShotId, onlySeq) {
+    const list = sbFlat(d, onlySeq);
     if (!list.length) { toast('Add some shots first.'); return; }
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(ANIM_KEY) || '{}'); } catch (e) { /* private mode */ }
     let at = Math.max(0, list.findIndex((x) => x.shot.id === fromShotId));
-    let playing = false, timer = null, startedAt = 0;
+    let playing = false, timer = null, startedAt = 0, speaking = false, spoke = -1;
+    let voices = prefs.voices !== false && !!window.speechSynthesis;
+    let guideOn = prefs.guide !== false;
+    let recording = null;
+    const starts = SD.shots.timeline(list);
     const len = (x) => (+x.shot.duration || 3) * 1000;
+    const savePrefs = () => { try { localStorage.setItem(ANIM_KEY, JSON.stringify({ voices, guide: guideOn })); } catch (e) { /* private mode */ } };
     const frame = h('div', { class: 'sb-play-frame', style: `--ratio:${SD.FRAME_RATIOS[d.ratio]}` });
     const info = h('div', { class: 'sb-play-info' });
     const counter = h('span', { class: 'sb-play-count' });
     const bar = h('div', { class: 'sb-play-progress' }, h('div', {}));
     const playBtn = h('button', { class: 'btn', onclick: () => toggle() }, '▶ Play');
+    const audio = d.guide && d.guide.src ? new Audio(d.guide.src) : null;
+    const guideIdx = () => (d.guide ? list.findIndex((x) => x.shot.id === d.guide.from) : -1);
+    // the guide track runs from the shot where it was recorded
+    const syncGuide = () => {
+      if (!audio) return;
+      const gi = guideIdx();
+      const t = starts[at] + (performance.now() - startedAt) - (gi >= 0 ? starts[gi] : 0);
+      if (!playing || !guideOn || recording || gi < 0 || t < 0 || t / 1000 > (audio.duration || Infinity)) { audio.pause(); return; }
+      if (Math.abs(audio.currentTime - t / 1000) > 0.25) audio.currentTime = t / 1000;
+      if (audio.paused) audio.play().catch(() => {});
+    };
+    const speak = () => {
+      if (!voices || recording || spoke === at || !window.speechSynthesis) return;
+      spoke = at;
+      speechSynthesis.cancel();
+      const lines = SD.shots.dialogueOf(list[at].shot);
+      if (!lines.length) return;
+      speaking = true;
+      lines.forEach((l, k) => {
+        const u = new SpeechSynthesisUtterance(l.line);
+        const v = SD.shots.voiceFor(l.who, state.project.voices);
+        if (v.voice) u.voice = v.voice;
+        u.pitch = v.pitch; u.rate = v.rate;
+        if (k === lines.length - 1) { u.onend = () => { speaking = false; }; u.onerror = () => { speaking = false; }; }
+        speechSynthesis.speak(u);
+      });
+    };
     const show = () => {
       const x = list[at];
-      frame.replaceChildren(...sbFrameKids(x.shot, null), !x.shot.image && !x.shot.drawing ? h('div', { class: 'sb-play-text' }, x.shot.caption || '—') : null);
+      frame.replaceChildren(...sbFrameKids(x.shot, null), !x.shot.image && !x.shot.drawing && !x.shot.composed ? h('div', { class: 'sb-play-text' }, x.shot.caption || '—') : null);
       info.replaceChildren(
         h('div', { class: 'sb-play-line' }, h('strong', {}, x.no), ' ', x.seq.title, x.shot.shotType || x.shot.move ? h('span', { class: 'sb-play-meta' }, sbMeta(x.shot)) : null),
-        x.shot.image || x.shot.drawing ? h('div', { class: 'sb-play-cap' }, x.shot.caption) : null,
+        x.shot.image || x.shot.drawing || x.shot.composed ? h('div', { class: 'sb-play-cap' }, x.shot.caption) : null,
         x.shot.audio ? h('div', { class: 'sb-play-audio' }, '♪ ' + x.shot.audio) : null);
       counter.textContent = `${at + 1} / ${list.length}`;
+      if (playing) speak();
     };
     const tick = () => {
       const t = (performance.now() - startedAt) / len(list[at]);
       bar.firstChild.style.width = Math.min(100, t * 100) + '%';
       if (t >= 1) {
-        if (at >= list.length - 1) { stop(); return; }
+        if (speaking && voices && !recording) return; // let the line finish
+        if (at >= list.length - 1) { stop(); if (recording) recording.stop(); return; }
         at++; startedAt = performance.now(); show();
       }
+      syncGuide();
     };
-    const play = () => { if (at >= list.length - 1) at = 0; playing = true; startedAt = performance.now(); playBtn.textContent = '⏸ Pause'; show(); clearInterval(timer); timer = setInterval(tick, 40); };
-    const stop = () => { playing = false; clearInterval(timer); playBtn.textContent = '▶ Play'; };
+    const play = () => { if (at >= list.length - 1 && !recording) at = 0; playing = true; startedAt = performance.now(); spoke = -1; playBtn.textContent = '⏸ Pause'; show(); clearInterval(timer); timer = setInterval(tick, 40); syncGuide(); };
+    const stop = () => { playing = false; clearInterval(timer); playBtn.textContent = '▶ Play'; if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; if (audio) audio.pause(); };
     const toggle = () => (playing ? stop() : play());
-    const go = (k) => { at = Math.max(0, Math.min(list.length - 1, k)); startedAt = performance.now(); bar.firstChild.style.width = '0%'; show(); };
-    const close = () => { stop(); document.removeEventListener('keydown', onKey, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); overlay.remove(); };
+    const go = (k) => { at = Math.max(0, Math.min(list.length - 1, k)); startedAt = performance.now(); spoke = -1; bar.firstChild.style.width = '0%'; if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; show(); syncGuide(); };
+    const close = () => { if (recording) recording.stop(); stop(); document.removeEventListener('keydown', onKey, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); overlay.remove(); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
       else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(at + 1); }
@@ -2110,9 +2255,46 @@
       else if (e.key === ' ') { e.preventDefault(); toggle(); }
       else if (e.key === 'Home') { e.preventDefault(); go(0); }
     };
+    // record a guide track: your voice (or anything) while the animatic plays
+    const recBtn = h('button', { class: 'btn', title: 'Record sound while the animatic plays: read the lines, hum the music, make the noises', onclick: async () => {
+      if (recording) { recording.stop(); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { toast('This browser can’t record sound.'); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('The microphone could not be opened.'); return; }
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+      const chunks = [];
+      const fromIdx = at;
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        recording = null;
+        recBtn.textContent = '🎙 Record';
+        recBtn.classList.remove('rec');
+        stop();
+        const blob = new Blob(chunks, { type: (type || 'audio/webm').split(';')[0] });
+        if (blob.size < 2000) return;
+        const fr = new FileReader();
+        fr.onload = () => {
+          d.guide = { src: String(fr.result).replace(/^data:([^;,]+)(;[^,]*?)?;base64,/, 'data:$1;base64,'), from: list[fromIdx].shot.id, at: new Date().toISOString() };
+          markDirty();
+          toast('Guide track saved. It plays with the animatic from shot ' + list[fromIdx].no + '.');
+          close();
+          sbPlay(d, list[fromIdx].shot.id, onlySeq);
+        };
+        fr.readAsDataURL(blob);
+      };
+      recording = rec;
+      recBtn.textContent = '⏹ Stop recording';
+      recBtn.classList.add('rec');
+      rec.start(250);
+      go(at);
+      play();
+    } }, '🎙 Record');
     const overlay = h('div', { class: 'sb-play', role: 'dialog', 'aria-label': 'Play storyboard' },
       h('div', { class: 'sb-play-top' }, h('strong', {}, d.name), counter,
         h('span', { class: 'push-right row-gap' },
+          h('button', { class: 'btn ghost', title: 'Save the animatic as a video file', onclick: () => { stop(); SD.shots.exportVideo({ list, ratio: SD.FRAME_RATIOS[d.ratio], name: d.name, guide: d.guide }); } }, '⬇ Video'),
           h('button', { class: 'btn ghost', title: 'Full screen', onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else overlay.requestFullscreen && overlay.requestFullscreen().catch(() => {}); } }, '⛶'),
           h('button', { class: 'btn ghost', title: 'Close (Esc)', onclick: close }, '✕'))),
       h('div', { class: 'sb-play-stage', onclick: () => go(at + 1) }, frame),
@@ -2122,7 +2304,11 @@
         h('button', { class: 'btn', title: 'Previous (←)', onclick: () => go(at - 1) }, '⏮'),
         playBtn,
         h('button', { class: 'btn', title: 'Next (→)', onclick: () => go(at + 1) }, '⏭'),
-        h('span', { class: 'muted small' }, 'Shots without a length show for 3 seconds · Space plays, arrows step, Esc closes')));
+        window.speechSynthesis ? h('label', { class: 'check', title: 'The browser reads the dialogue, a different voice for each character. A shot waits until its line is finished.' }, h('input', { type: 'checkbox', checked: voices, onchange: (e) => { voices = e.target.checked; savePrefs(); if (!voices) speechSynthesis.cancel(); } }), ' 🔊 Read the lines') : null,
+        audio ? h('label', { class: 'check', title: 'Recorded ' + new Date(d.guide.at).toLocaleString() }, h('input', { type: 'checkbox', checked: guideOn, onchange: (e) => { guideOn = e.target.checked; savePrefs(); syncGuide(); } }), ' Guide track') : null,
+        recBtn,
+        audio ? h('button', { class: 'btn ghost small', title: 'Delete the guide track', onclick: () => { stop(); delete d.guide; markDirty(); close(); sbPlay(d, list[at].shot.id, onlySeq); } }, '🗑') : null,
+        h('span', { class: 'muted small' }, 'Shots without a length show for 3 s · Space plays, arrows step, Esc closes')));
     document.body.append(overlay);
     document.addEventListener('keydown', onKey, true);
     show();
@@ -2132,13 +2318,16 @@
   function sbShotListCSV(d) {
     const nums = SD.storyboardNumbers(state.project, d);
     const q = (v) => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const rows = [['Scene', 'Shot', 'Sequence', 'Shot type', 'Camera', 'Lens', 'Seconds', 'Description', 'Sound', 'Notes', 'Angle', 'Gear', 'Setup', 'Shot']];
-    for (const seq of d.sequences) seq.shots.forEach((x, i) => rows.push([nums.get(seq.id), nums.get(seq.id) + SD.shotLetters(i), seq.title, SD.shotTypeLabel(x.shotType) || x.shotType, x.move, x.lens, x.duration || '', x.caption, x.audio, x.notes, x.angle, x.gear, x.setup, x.done ? 'yes' : '']));
+    const rows = [['Scene', 'Shot', 'Sequence', 'Shot type', 'Camera', 'Lens', 'Seconds', 'Description', 'Sound', 'Notes', 'Angle', 'Gear', 'Setup', 'Shot', 'Takes', 'Good takes']];
+    for (const seq of d.sequences) seq.shots.forEach((x, i) => rows.push([nums.get(seq.id), nums.get(seq.id) + SD.shotLetters(i), seq.title, SD.shotTypeLabel(x.shotType) || x.shotType, x.move, x.lens, x.duration || '', x.caption, x.audio, x.notes, x.angle, x.gear, x.setup, x.done ? 'yes' : '', (x.takes || []).length || '', (x.takes || []).filter((t) => t.mark === 'good').map((t) => t.n).join(' ')]));
     return '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n');
   }
 
   async function printStoryboard(d) {
-    const cols = h('select', { class: 'select' }, [2, 3, 4].map((n) => h('option', { value: n, selected: n === 3 }, n + ' shots across')));
+    const cols = h('select', { class: 'select' }, [[1, '1 across, notes beside it'], [2, '2 across'], [3, '3 across'], [4, '4 across']].map(([n, l]) => h('option', { value: n, selected: n === 3 }, l)));
+    const perPage = h('select', { class: 'select' }, [[0, 'As many as fit'], [4, '4 per page'], [6, '6 per page'], [9, '9 per page'], [12, '12 per page']].map(([n, l]) => h('option', { value: n }, l)));
+    const cBlank = h('input', { type: 'checkbox' });
+    const cLines = h('input', { type: 'checkbox' });
     const what = h('select', { class: 'select' }, h('option', { value: 'board', selected: (state.sbTab || 'board') === 'board' }, 'Storyboard frames'), h('option', { value: 'list', selected: state.sbTab === 'list' }, 'Shot list (table)'));
     const cDetails = h('input', { type: 'checkbox', checked: true });
     const cSound = h('input', { type: 'checkbox', checked: true });
@@ -2146,6 +2335,9 @@
     const body = h('div', { class: 'print-opts' },
       h('label', { class: 'lbl' }, 'Print'), what,
       h('label', { class: 'lbl' }, 'Layout'), cols,
+      h('label', { class: 'lbl' }, 'Frames per page'), perPage,
+      h('label', { class: 'check' }, cLines, ' Empty lines under each frame for notes'),
+      h('label', { class: 'check' }, cBlank, ' Blank storyboard pages to draw on by hand'),
       h('label', { class: 'check' }, cDetails, ' Shot type, camera, lens and length'),
       h('label', { class: 'check' }, cSound, ' Sound and notes'),
       h('label', { class: 'check' }, cBreak, ' Start each sequence on a new page'));
@@ -2153,10 +2345,22 @@
     if (!ok) return;
     const nums = SD.storyboardNumbers(state.project, d);
     const root = $('#print-root');
-    root.className = 'print-board cols-' + cols.value + (cBreak.checked ? ' seq-break' : '');
+    root.className = 'print-board cols-' + cols.value + (cBreak.checked ? ' seq-break' : '') + (cLines.checked ? ' with-lines' : '');
     root.style.setProperty('--ratio', SD.FRAME_RATIOS[d.ratio]);
     const kids = [h('h1', {}, [state.project.title, d.name].filter(Boolean).join(' — '))];
-    if (what.value === 'list') {
+    const per = +perPage.value;
+    // cards in page-sized groups, so each page holds the same number of frames
+    const grids = (cards) => {
+      if (!per) return [h('div', { class: 'pb-grid' }, cards)];
+      const out = [];
+      for (let i = 0; i < cards.length; i += per) out.push(h('div', { class: 'pb-grid pb-page' }, cards.slice(i, i + per)));
+      return out;
+    };
+    const notes = () => (cLines.checked ? h('div', { class: 'pb-lines' }, [1, 2, 3].map(() => h('div', {}))) : null);
+    if (cBlank.checked) {
+      const n = per || (+cols.value === 1 ? 4 : +cols.value * 3);
+      for (let pg = 0; pg < 3; pg++) kids.push(h('section', { class: 'pb-seq pb-blank' }, h('div', { class: 'pb-blank-head' }, 'Scene ______   Page ____'), h('div', { class: 'pb-grid pb-page' }, Array.from({ length: n }, () => h('div', { class: 'pb-card' }, h('div', { class: 'pb-frame' }), h('div', { class: 'pb-head' }, 'Shot ____   Size ____   Lens ____   Sec ____'), h('div', { class: 'pb-lines' }, [1, 2, 3].map(() => h('div', {}))))))));
+    } else if (what.value === 'list') {
       kids.push(h('table', { class: 'pb-list' },
         h('thead', {}, h('tr', {}, ['Shot', '', 'Description', 'Type', 'Camera', 'Lens', 'Sec', cSound.checked ? 'Sound / notes' : null].filter((x) => x != null).map((c) => h('th', {}, c)))),
         h('tbody', {}, d.sequences.flatMap((seq) => [
@@ -2172,12 +2376,14 @@
         if (!seq.shots.length) continue;
         kids.push(h('section', { class: 'pb-seq' },
           h('h2', {}, (seq.sceneId ? 'Scene ' : 'Sequence ') + nums.get(seq.id) + ' — ' + (seq.title || 'Untitled')),
-          h('div', { class: 'pb-grid' }, seq.shots.map((x, i) => h('div', { class: 'pb-card' },
+          grids(seq.shots.map((x, i) => h('div', { class: 'pb-card' },
             h('div', { class: 'pb-frame' }, sbFrameKids(x, null)),
-            h('div', { class: 'pb-head' }, h('strong', {}, nums.get(seq.id) + SD.shotLetters(i)), cDetails.checked ? ' ' + sbMeta(x) : ''),
-            x.caption ? h('div', { class: 'pb-cap' }, x.caption) : null,
-            cSound.checked && x.audio ? h('div', { class: 'pb-small' }, '♪ ' + x.audio) : null,
-            cSound.checked && x.notes ? h('div', { class: 'pb-small' }, x.notes) : null)))));
+            h('div', { class: 'pb-text' },
+              h('div', { class: 'pb-head' }, h('strong', {}, nums.get(seq.id) + SD.shotLetters(i)), cDetails.checked ? ' ' + sbMeta(x) : ''),
+              x.caption ? h('div', { class: 'pb-cap' }, x.caption) : null,
+              cSound.checked && x.audio ? h('div', { class: 'pb-small' }, '♪ ' + x.audio) : null,
+              cSound.checked && x.notes ? h('div', { class: 'pb-small' }, x.notes) : null,
+              notes()))))));
       }
     }
     root.replaceChildren(...kids);
@@ -3735,7 +3941,8 @@
     closeMenus();
     const menu = h('div', { class: 'dropdown-menu floating open', role: 'menu' }, items.filter(Boolean).map((it) => it === '-'
       ? h('div', { class: 'menu-sep' })
-      : h('button', { class: 'menu-item' + (it.danger ? ' danger' : ''), role: 'menuitem', onclick: () => { menu.remove(); it.run(); } }, it.label)));
+      : it.disabled ? h('div', { class: 'menu-note' }, it.label)
+        : h('button', { class: 'menu-item' + (it.danger ? ' danger' : ''), role: 'menuitem', onclick: () => { menu.remove(); it.run(); } }, it.label)));
     // keyboard: arrows move, Enter picks, Esc closes
     menu.addEventListener('keydown', (e) => {
       const btns = [...menu.querySelectorAll('.menu-item')];
@@ -6952,6 +7159,8 @@
     renderAll: () => renderAll(),
     goToScene: (docId, sceneId) => { syncEditor(); state.docId = docId; state.view = 'script'; state.editorStale = true; renderDocList(); renderView(); requestAnimationFrame(() => editor.goTo(sceneId)); setTimeout(() => editor.goTo(sceneId), 60); },
     syncEditor: () => syncEditor(),
+    playStoryboard: (docId, seqId) => { const d = state.project.documents.find((x) => x.id === docId); if (d) sbPlay(d, null, seqId); },
+    openStoryboard: (docId, seqId) => { state.sbSel = { doc: docId, seq: seqId }; state.sbTab = 'board'; selectDoc(docId); setTimeout(() => state.sbRefresh && state.sbRefresh(seqId), 30); },
     tab: (kind, fallback) => state.kindTab[kind] || fallback,
   };
 

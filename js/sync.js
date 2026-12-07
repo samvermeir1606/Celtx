@@ -43,7 +43,7 @@
     all.set(head); all.set(bytes, head.length);
     return hex(await crypto.subtle.digest('SHA-1', all));
   }
-  const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
+  const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif', 'audio/webm': 'weba', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' };
   const MIME = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
   const folderHash = (files) => hashStr([...files.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([p, s]) => p + ' ' + s).join(String.fromCharCode(10)));
 
@@ -111,8 +111,8 @@
   function toFiles(p, folder, spec) {
     const images = new Map(); // name -> base64
     const swap = (k, v) => {
-      if (typeof v === 'string' && v.length > 40 && v.startsWith('data:image/')) {
-        const m = v.match(/^data:(image\/[\w+.-]+);base64,(.*)$/s);
+      if (typeof v === 'string' && v.length > 40 && /^data:(image|audio)\//.test(v)) {
+        const m = v.match(/^data:((?:image|audio)\/[\w+.-]+);base64,(.*)$/s);
         if (m) { const name = hashStr(v) + '.' + (EXT[m[1]] || 'img'); if (!images.has(name)) images.set(name, m[2]); return ASSET + name; }
       }
       return v;
@@ -170,7 +170,7 @@
     const want = [...rs.files.entries()].filter(([path]) => isMine(path));
     // pictures this device already has are not downloaded again
     const have = new Map();
-    if (local) JSON.stringify(local, (k, v) => { if (typeof v === 'string' && v.startsWith('data:image/') && v.length > 40) { const m = v.match(/^data:(image\/[\w+.-]+);base64,/); if (m) have.set(hashStr(v) + '.' + (EXT[m[1]] || 'img'), v); } return v; });
+    if (local) JSON.stringify(local, (k, v) => { if (typeof v === 'string' && /^data:(image|audio)\//.test(v) && v.length > 40) { const m = v.match(/^data:((?:image|audio)\/[\w+.-]+);base64,/); if (m) have.set(hashStr(v) + '.' + (EXT[m[1]] || 'img'), v); } return v; });
     const blobs = new Map();
     let done = 0;
     await pool(want, 6, async ([path, sha]) => {

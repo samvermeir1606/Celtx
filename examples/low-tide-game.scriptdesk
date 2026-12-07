@@ -2,8 +2,8 @@
  "app": "scriptdesk",
  "version": 1,
  "title": "Low Tide (game)",
- "created": "2026-12-02T09:06:13.076Z",
- "modified": "2026-12-02T09:06:13.076Z",
+ "created": "2026-12-04T10:42:15.188Z",
+ "modified": "2026-12-04T10:42:15.188Z",
  "settings": {
   "pageSize": "letter",
   "sceneNumbers": false,
@@ -11,26 +11,26 @@
  },
  "documents": [
   {
-   "id": "ex000as",
+   "id": "ex000b4",
    "kind": "branch",
    "name": "Low Tide",
    "nodes": [
     {
-     "id": "ex000az",
+     "id": "ex000bb",
      "title": "The pier at night",
      "text": "EXT. HARBOUR PIER - NIGHT\n\nFog. A girl, soaked, climbs out of the water onto the pier. She sees you.\n\nMIRA\n(shivering)\nDon’t call anyone. Please.",
      "choices": [
       {
-       "id": "ex000b9",
+       "id": "ex000bl",
        "text": "Help her",
-       "to": "ex000b0",
+       "to": "ex000bc",
        "cond": "",
        "set": ""
       },
       {
-       "id": "ex000ba",
+       "id": "ex000bm",
        "text": "Call the police",
-       "to": "ex000b1",
+       "to": "ex000bd",
        "cond": "",
        "set": ""
       }
@@ -40,17 +40,18 @@
      "set": "",
      "ending": false,
      "endName": "",
-     "endKind": ""
+     "endKind": "",
+     "cutscene": true
     },
     {
-     "id": "ex000b0",
+     "id": "ex000bc",
      "title": "Help her",
      "text": "You give her your coat. She doesn’t say thank you, but she stops shaking.\n\nMIRA\nThere’s a boat. They’ll be looking for me.",
      "choices": [
       {
-       "id": "ex000bb",
+       "id": "ex000bn",
        "text": "Follow her to the boat",
-       "to": "ex000b2",
+       "to": "ex000be",
        "cond": "",
        "set": ""
       }
@@ -63,21 +64,21 @@
      "endKind": ""
     },
     {
-     "id": "ex000b1",
+     "id": "ex000bd",
      "title": "Call the police",
      "text": "You step away and dial. When you turn back, the pier is empty. Only wet footprints, leading to the old ferry.",
      "choices": [
       {
-       "id": "ex000bc",
+       "id": "ex000bo",
        "text": "Follow the footprints",
-       "to": "ex000b2",
+       "to": "ex000be",
        "cond": "",
        "set": ""
       },
       {
-       "id": "ex000bd",
+       "id": "ex000bp",
        "text": "Wait for the police",
-       "to": "ex000b8",
+       "to": "ex000bk",
        "cond": "",
        "set": ""
       }
@@ -90,21 +91,21 @@
      "endKind": ""
     },
     {
-     "id": "ex000b2",
+     "id": "ex000be",
      "title": "The old ferry",
      "text": "INT. FERRY CAR DECK - NIGHT\n\nRust and dripping chains. Voices below deck.\n\nMIRA\n(whispering)\nIf they see you, they’ll know I told someone.",
      "choices": [
       {
-       "id": "ex000be",
+       "id": "ex000bq",
        "text": "Hide with her",
-       "to": "ex000b3",
+       "to": "ex000bf",
        "cond": "",
        "set": ""
       },
       {
-       "id": "ex000bf",
+       "id": "ex000br",
        "text": "Step into the light",
-       "to": "ex000b4",
+       "to": "ex000bg",
        "cond": "",
        "set": ""
       }
@@ -117,21 +118,21 @@
      "endKind": ""
     },
     {
-     "id": "ex000b3",
+     "id": "ex000bf",
      "title": "Hide together",
      "text": "You crouch behind a van. Two men walk past with torches. One stops — and walks on.\n\nMIRA\nYou could have left. Why didn’t you?",
      "choices": [
       {
-       "id": "ex000bg",
+       "id": "ex000bs",
        "text": "“Because nobody stayed for me.”",
-       "to": "ex000b5",
+       "to": "ex000bh",
        "cond": "trust >= 2",
        "set": ""
       },
       {
-       "id": "ex000bh",
+       "id": "ex000bt",
        "text": "Say nothing",
-       "to": "ex000b4",
+       "to": "ex000bg",
        "cond": "",
        "set": ""
       }
@@ -144,21 +145,21 @@
      "endKind": ""
     },
     {
-     "id": "ex000b4",
+     "id": "ex000bg",
      "title": "Step into the light",
      "text": "The men turn. One of them knows your name.\n\nVOICE\nYou shouldn’t be here.",
      "choices": [
       {
-       "id": "ex000bi",
+       "id": "ex000bu",
        "text": "Run for the wheelhouse",
-       "to": "ex000b6",
+       "to": "ex000bi",
        "cond": "trust >= 2 and not calledPolice",
        "set": ""
       },
       {
-       "id": "ex000bj",
+       "id": "ex000bv",
        "text": "Give yourself up",
-       "to": "ex000b7",
+       "to": "ex000bj",
        "cond": "",
        "set": ""
       }
@@ -171,14 +172,14 @@
      "endKind": ""
     },
     {
-     "id": "ex000b5",
+     "id": "ex000bh",
      "title": "She tells you the truth",
      "text": "MIRA\nMy father owes them the boat. And me with it.\n\nThe engine starts. The ferry is leaving.",
      "choices": [
       {
-       "id": "ex000bk",
+       "id": "ex000bw",
        "text": "Take the wheel",
-       "to": "ex000b6",
+       "to": "ex000bi",
        "cond": "",
        "set": ""
       }
@@ -191,7 +192,7 @@
      "endKind": ""
     },
     {
-     "id": "ex000b6",
+     "id": "ex000bi",
      "title": "Away on the tide",
      "text": "You take the wheel. The ferry slips into the fog with Mira beside you — and the men left on the pier.",
      "choices": [],
@@ -200,10 +201,11 @@
      "set": "",
      "ending": true,
      "endName": "Away on the tide",
-     "endKind": "good"
+     "endKind": "good",
+     "cutscene": true
     },
     {
-     "id": "ex000b7",
+     "id": "ex000bj",
      "title": "Left behind",
      "text": "They take you to the pier and let you go. Mira does not look back as the ferry leaves.",
      "choices": [],
@@ -215,7 +217,7 @@
      "endKind": "bad"
     },
     {
-     "id": "ex000b8",
+     "id": "ex000bk",
      "title": "Blue lights",
      "text": "The police arrive in time to see the ferry vanish into the fog. You never learn her name.",
      "choices": [],
@@ -227,19 +229,138 @@
      "endKind": "neutral"
     }
    ],
-   "start": "ex000az",
+   "start": "ex000bb",
    "vars": [
     {
-     "id": "ex000bl",
+     "id": "ex000bx",
      "name": "trust",
      "value": "0"
     },
     {
-     "id": "ex000bm",
+     "id": "ex000by",
      "name": "calledPolice",
      "value": "false"
     }
    ]
+  },
+  {
+   "id": "ex000bz",
+   "kind": "storyboard",
+   "name": "Low Tide — cutscenes",
+   "sourceId": null,
+   "ratio": "16:9",
+   "sequences": [
+    {
+     "id": "ex000c0",
+     "title": "The pier at night",
+     "branch": {
+      "doc": "ex000b4",
+      "node": "ex000bb"
+     },
+     "shots": [
+      {
+       "id": "ex000c1",
+       "caption": "Establishing: the harbour pier in fog, descending to the water",
+       "shotType": "EST",
+       "move": "Crane",
+       "lens": "18mm",
+       "duration": 4,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "Drone",
+       "done": false
+      },
+      {
+       "id": "ex000c2",
+       "caption": "Fog. A girl, soaked, climbs out of the water onto the pier. She sees you.",
+       "shotType": "WS",
+       "move": "",
+       "lens": "24mm",
+       "duration": 4,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "Tripod",
+       "done": false
+      },
+      {
+       "id": "ex000c3",
+       "caption": "MIRA: “Don’t call anyone. Please.”",
+       "shotType": "MCU",
+       "move": "",
+       "lens": "85mm",
+       "duration": 2,
+       "audio": "MIRA: Don’t call anyone. Please.",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "",
+       "angle": "Low angle",
+       "gear": "Tripod",
+       "done": false
+      }
+     ]
+    },
+    {
+     "id": "ex000c4",
+     "title": "Away on the tide",
+     "branch": {
+      "doc": "ex000b4",
+      "node": "ex000bi"
+     },
+     "shots": [
+      {
+       "id": "ex000c5",
+       "caption": "You take the wheel. The ferry slips into the fog with Mira beside you — and the men left on the pier.",
+       "shotType": "WS",
+       "move": "",
+       "lens": "",
+       "duration": 3,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "",
+       "done": false
+      },
+      {
+       "id": "ex000c6",
+       "caption": "The ferry slips into the fog. Pull back until it is gone.",
+       "shotType": "AER",
+       "move": "Dolly out",
+       "lens": "24mm",
+       "duration": 6,
+       "audio": "",
+       "notes": "",
+       "image": "",
+       "drawing": "",
+       "diagram": "",
+       "setup": "",
+       "angle": "",
+       "gear": "Drone",
+       "done": false
+      }
+     ]
+    }
+   ],
+   "settings": {
+    "size": "m",
+    "details": true
+   },
+   "branchId": "ex000b4"
   }
  ],
  "catalog": [],

@@ -117,7 +117,7 @@
 
   SD.storyboardStats = (d) => {
     const shots = d.sequences.flatMap((s) => s.shots);
-    return { sequences: d.sequences.length, shots: shots.length, seconds: shots.reduce((n, x) => n + (+x.duration || 0), 0), pictures: shots.filter((x) => x.image || x.drawing).length };
+    return { sequences: d.sequences.length, shots: shots.length, seconds: shots.reduce((n, x) => n + (+x.duration || 0), 0), pictures: shots.filter((x) => x.image || x.drawing || x.composed).length };
   };
 
   SD.formatSeconds = (sec) => {
@@ -168,13 +168,13 @@
       const text = (e.text || '').trim();
       if (!text) continue;
       if (e.type === 'action' || e.type === 'panel' || e.type === 'shot') {
-        shots.push(SD.newShot({ caption: text, shotType: shots.length ? '' : 'WS' }));
+        shots.push(SD.newShot({ caption: text, shotType: shots.length ? '' : 'WS', covers: { from: e.id, to: e.id } }));
         lastSpeaker = null;
       } else if (e.type === 'character') {
         const who = SD.charName(text);
         if (who && who !== lastSpeaker) {
           const line = els[i + 1] && els[i + 1].type === 'parenthetical' ? els[i + 2] : els[i + 1];
-          shots.push(SD.newShot({ caption: who + (line && line.text ? ': “' + line.text.trim() + '”' : ''), shotType: 'MCU', audio: line && line.text ? who + ': ' + line.text.trim() : '' }));
+          shots.push(SD.newShot({ caption: who + (line && line.text ? ': “' + line.text.trim() + '”' : ''), shotType: 'MCU', audio: line && line.text ? who + ': ' + line.text.trim() : '', covers: { from: e.id, to: (line || e).id } }));
           lastSpeaker = who;
         }
       }

@@ -189,7 +189,7 @@
           h('button', { class: 'btn ghost small', onclick: (e) => popupMenu(e.currentTarget, [
             { label: 'Twine (.twee, Harlowe)', run: () => download(safeName(d.name) + '.twee', toTwee(d), 'text/plain;charset=utf-8') },
             { label: 'Ink (.ink, for Unity & Unreal)', run: () => download(safeName(d.name) + '.ink', toInk(d), 'text/plain;charset=utf-8') },
-            { label: 'JSON (for your own game code)', run: () => download(safeName(d.name) + '.json', JSON.stringify({ title: d.name, start: d.start, variables: d.vars.map((v) => ({ name: v.name, value: v.value })), scenes: d.nodes.map((n) => ({ id: n.id, title: n.title, text: n.text, onEnter: n.set, ending: n.ending ? { name: n.endName, kind: n.endKind } : null, choices: n.choices.map((c) => ({ text: c.text, to: c.to, condition: c.cond, effects: c.set })) })) }, null, 2), 'application/json') },
+            { label: 'JSON (for your own game code)', run: () => download(safeName(d.name) + '.json', JSON.stringify({ title: d.name, start: d.start, variables: d.vars.map((v) => ({ name: v.name, value: v.value })), scenes: d.nodes.map((n) => ({ id: n.id, title: n.title, text: n.text, cutscene: !!n.cutscene, onEnter: n.set, ending: n.ending ? { name: n.endName, kind: n.endKind } : null, choices: n.choices.map((c) => ({ text: c.text, to: c.to, condition: c.cond, effects: c.set })) })) }, null, 2), 'application/json') },
           ]) }, 'Export ▾'),
           h('button', { class: 'btn ghost small', onclick: () => K.print(d) }, 'Print')),
       ];
@@ -259,7 +259,7 @@
     for (const n of d.nodes) {
       const bad = a.issues.some((x) => x.node === n && x.kind !== 'info');
       const card = h('div', { class: 'br-node' + (view.sel === n.id ? ' on' : '') + (n.ending ? ' end ' + (n.endKind || '') : '') + (n.id === d.start ? ' start' : '') + (bad ? ' bad' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;height:${NH}px`, dataset: { node: n.id }, tabindex: 0 },
-        h('div', { class: 'br-node-top' }, h('span', { class: 'br-no' }, a.num.get(n.id)), n.id === d.start ? h('span', { class: 'br-tag' }, '▶ start') : null, n.ending ? h('span', { class: 'br-tag' }, '■ ' + (n.endName || 'ending')) : null),
+        h('div', { class: 'br-node-top' }, h('span', { class: 'br-no' }, a.num.get(n.id)), n.id === d.start ? h('span', { class: 'br-tag' }, '▶ start') : null, n.ending ? h('span', { class: 'br-tag' }, '■ ' + (n.endName || 'ending')) : null, n.cutscene ? h('span', { class: 'br-tag', title: 'Cutscene' }, '🎬') : null),
         h('div', { class: 'br-node-title' }, label(d, n)),
         h('div', { class: 'br-node-text' }, n.text.replace(/\s+/g, ' ').slice(0, 70)),
         h('div', { class: 'br-node-foot' }, n.choices.length ? n.choices.length + ' choice' + (n.choices.length === 1 ? '' : 's') : n.ending ? '' : '⚠ no choices'));
@@ -289,6 +289,21 @@
   }
 
   // ---------- the side panel: the selected scene, or the story's variables ----------
+  // the storyboard of a cutscene scene
+  function cutsceneBox(d, n) {
+    const { h } = U();
+    const cs = SD.shots.cutsceneOf(U().project, d, n);
+    if (!cs) return h('div', {}, h('p', { class: 'muted small' }, 'Storyboard it: Scriptdesk drafts the shots from the scene’s text — one per action and per speaker — in a storyboard for this game’s cutscenes.'),
+      h('button', { class: 'btn small primary', onclick: () => { const r = SD.shots.makeCutscene(U().project, d, n); U().markDirty(); U().renderDocList(); U().openStoryboard(r.doc.id, r.seq.id); } }, '🎞️ Storyboard it'));
+    const secs = cs.seq.shots.reduce((k, x) => k + (+x.duration || 3), 0);
+    return h('div', {}, h('p', { class: 'small' }, `${cs.seq.shots.length} shot${cs.seq.shots.length === 1 ? '' : 's'} · about ${SD.formatSeconds(secs)} · in 🎞️ ${cs.doc.name}`),
+      h('div', { class: 'row-gap' },
+        h('button', { class: 'btn small', onclick: () => U().openStoryboard(cs.doc.id, cs.seq.id) }, 'Open storyboard'),
+        cs.seq.shots.length ? h('button', { class: 'btn small', onclick: () => U().playStoryboard(cs.doc.id, cs.seq.id) }, '▶ Watch') : null));
+  }
+  // open a scene from elsewhere (a cutscene in a storyboard)
+  SD.branchOpen = (docId, nodeId) => { view.sel = nodeId; U().state.kindTab.branch = 'map'; U().selectDoc(docId); };
+
   function panel(d, a) {
     const { h, modal } = U();
     const n = view.sel && byId(d, view.sel);
@@ -331,6 +346,8 @@
       sec(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: n.ending, onchange: (e) => { n.ending = e.target.checked; changed(); } }), ' This is an ending'),
         n.ending ? [h('input', { class: 'input small', value: n.endName, placeholder: 'Name of the ending', oninput: (e) => { n.endName = e.target.value; soft(); } }),
           h('select', { class: 'select small', onchange: (e) => { n.endKind = e.target.value; changed(); } }, [['', 'Kind of ending'], ['good', 'Good'], ['bad', 'Bad'], ['neutral', 'Bittersweet / neutral'], ['secret', 'Secret']].map(([v, l]) => h('option', { value: v, selected: n.endKind === v }, l)))] : null),
+      sec(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!n.cutscene, onchange: (e) => { n.cutscene = e.target.checked; changed(); } }), ' 🎬 This scene is a cutscene'),
+        n.cutscene ? cutsceneBox(d, n) : h('p', { class: 'muted small' }, 'A cutscene plays like a little film. Plan it shot by shot in a storyboard.')),
       sec(h('div', { class: 'row-gap' },
         n.id === d.start ? null : h('button', { class: 'btn small', onclick: () => { d.start = n.id; changed(); } }, '▶ Start here'),
         h('button', { class: 'btn small', onclick: () => { view.play = { at: n.id, vars: startVars(d), trail: [] }; U().state.kindTab.branch = 'play'; U().renderView(); } }, 'Play from here'),
@@ -380,6 +397,7 @@
       h('div', { class: 'br-play-main' },
         P.trail.length ? h('div', { class: 'br-trail muted small' }, P.trail.slice(-4).map((t) => label(d, byId(d, t.at)) + ' → “' + (t.choice || '…') + '”').join('   ·   ')) : null,
         h('h2', {}, label(d, n)),
+        n.cutscene ? (() => { const cs = SD.shots.cutsceneOf(U().project, d, n); return cs && cs.seq.shots.length ? h('button', { class: 'btn br-watch', onclick: () => U().playStoryboard(cs.doc.id, cs.seq.id) }, '🎬 ▶ Watch the cutscene') : h('p', { class: 'muted small' }, '🎬 Cutscene — not storyboarded yet.'); })() : null,
         h('div', { class: 'br-body' }, formatText(n.text)),
         n.ending ? h('div', { class: 'br-end big ' + (n.endKind || '') }, 'THE END' + (n.endName ? ' — ' + n.endName : '')) : null,
         h('div', { class: 'br-play-choices' },
