@@ -803,7 +803,8 @@
         h('button', { class: 'btn ghost small', title: 'Comment on the selected words (Ctrl+Alt+M)', onmousedown: (e) => e.preventDefault(), onclick: addComment }, '💬 Comment'),
         commentCount(d) ? h('button', { class: 'btn ghost small', title: 'All comments in this script', onclick: () => showAllComments(d) }, commentCount(d) + ' open') : null,
         h('button', { class: 'btn ghost small', title: 'Dual dialogue: this speech happens at the same time as the one before (Ctrl+D)', onmousedown: (e) => e.preventDefault(), onclick: toggleDual }, '⇉ Dual'),
-        h('button', { class: 'btn ghost small' + (reader.on ? ' primary' : ''), title: 'Table read: the script is read aloud from the cursor, one voice per character', onclick: () => (reader.on ? stopTableRead() : startTableRead()) }, reader.on ? '■ Stop reading' : '🔊 Table read')),
+        h('button', { class: 'btn ghost small' + (reader.on ? ' primary' : ''), title: 'Table read: the script is read aloud from the cursor, one voice per character', onclick: () => (reader.on ? stopTableRead() : startTableRead()) }, reader.on ? '■ Stop reading' : '🔊 Table read'),
+        h('button', { class: 'btn ghost small', title: 'For actors: run lines, sides, cue script', onclick: (e) => { syncEditor(); SD.actor.menu(e.currentTarget, d); } }, '🎭 Actors ▾')),
       h('button', { class: 'btn ghost small', title: 'Show or hide the scene panel', onclick: toggleInspector }, 'Scene panel'),
     );
   }
@@ -5839,7 +5840,8 @@
         if (!b) continue;
         const gap = br.frac ? 0 : parseFloat(getComputedStyle(b).marginTop) / 2;
         const y = top(b) + br.frac * b.offsetHeight - gap;
-        items.push(h('div', { class: 'pv-break', style: `top:${y}px` }, h('span', { class: 'pv-no' }, pno + '.'), br.frac ? h('span', { class: 'pv-note' }, 'page ' + pno + ' starts inside this') : null));
+        const pgx = pg.pages[pno - 1] || {}, lab = pgx.label || pno;
+        items.push(h('div', { class: 'pv-break' + (pgx.added ? ' added' : ''), style: `top:${y}px`, title: pgx.added ? 'An added page: the pages are locked' : '' }, h('span', { class: 'pv-no' }, lab + '.'), br.frac ? h('span', { class: 'pv-note' }, 'page ' + lab + ' starts inside this') : null));
       }
     }
     const rev = SD.currentRevision(d);
@@ -5872,6 +5874,11 @@
       rev ? { label: '○ Stop marking changes', run: () => { pr.current = null; touched(); toast('Changes are no longer marked. The marks stay.'); } } : null,
       { label: `Show marks: ${({ current: 'this revision', all: 'all revisions', none: 'none' })[pr.marks || 'current']} (change)`, run: () => { pr.marks = { current: 'all', all: 'none', none: 'current' }[pr.marks || 'current']; touched(); } },
       pr.revisions.length ? { label: 'Clear all revision marks…', danger: true, run: async () => { if (!(await modal({ title: 'Clear every revision mark?', body: 'The asterisks go away; the text stays as it is.', buttons: [{ label: 'Cancel', value: false }, { label: 'Clear', value: true, primary: true, danger: true }] }))) return; d.elements.forEach((e) => delete e.rev); touched(); } } : null,
+      { label: pr.pagesLocked ? '🔓 Unlock the pages…' : '📄 Lock the pages (A-pages from now on)', run: async () => { if (await SD.drafts.lockPages(d, pageSize())) touched(); } },
+      '-',
+      { label: '📚 Drafts & compare…' + (SD.drafts.list(d).length ? ` (${SD.drafts.list(d).length})` : ''), run: () => SD.drafts.open(d) },
+      { label: '💾 Save this draft…', run: async () => { const n = await promptText('Name this draft', rev ? rev.name + ' revision' : 'Draft ' + (SD.drafts.list(d).length + 1)); if (n && n.trim()) { SD.drafts.save(d, n.trim()); toast('Draft saved. Compare it later in Drafts & compare.'); } } },
+      SD.drafts.list(d).length ? { label: '🧾 Changes memo since the last draft…', run: () => SD.drafts.memo(d, SD.drafts.list(d)[SD.drafts.list(d).length - 1].id, '__now') } : null,
       '-',
       { label: '📄 PDF of the revised pages only…', run: () => exportPDF({ onlyRevised: true }) },
     ]);
@@ -5882,17 +5889,21 @@
     const next = SD.REVISION_COLORS[pr.revisions.length % SD.REVISION_COLORS.length];
     const name = h('select', { class: 'select' }, SD.REVISION_COLORS.map(([n]) => h('option', { value: n, selected: n === next[0] }, n + ' revision')));
     const date = h('input', { class: 'input', value: new Date().toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) });
+    const lockNums = h('input', { type: 'checkbox', checked: true }), lockPgs = h('input', { type: 'checkbox', checked: true });
     const ok = await modal({
       title: 'Start a revision',
       body: h('div', {}, h('p', { class: 'muted small' }, 'Every line you change from now on gets an asterisk in the margin, and the pages it is on carry the revision name and date at the top — the way production revisions are sent out. Locking the scene numbers first is usual.'),
         h('label', { class: 'lbl' }, 'Colour'), name, h('label', { class: 'lbl' }, 'Date in the page header'), date,
-        !pr.locked ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true, id: 'rev-lock' }), ' Lock the scene numbers too') : null),
+        !pr.locked ? h('label', { class: 'check' }, lockNums, ' Lock the scene numbers too') : null,
+        !pr.pagesLocked ? h('label', { class: 'check' }, lockPgs, ' Lock the pages too (changes go on A-pages)') : null,
+        h('p', { class: 'muted small' }, 'The script as it is now is saved as a draft first, so you can compare it later (Production → Drafts & compare).')),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Start revision', value: true, primary: true }],
     });
     if (!ok) return;
-    const lockBox = document.getElementById('rev-lock');
     syncEditor();
-    if (!pr.locked && (!lockBox || lockBox.checked)) {
+    SD.drafts.beforeRevision(d);
+    if (!pr.pagesLocked && lockPgs.checked) SD.lockPages(d, pageSize());
+    if (!pr.locked && lockNums.checked) {
       const nums = SD.sceneNumbers(Object.assign({}, d, { production: {} }));
       pr.locked = true; pr.numbers = Object.fromEntries(nums); pr.order = [...nums.keys()];
       state.project.settings.sceneNumbers = true; applyProjectSettings();
@@ -6031,10 +6042,15 @@
       c('Script', 'Comment on the selection', () => addComment(), 'Ctrl+Alt+M');
       c('Script', 'Dual dialogue on/off', () => toggleDual(), 'Ctrl+D');
       c('Script', 'Table read', () => startTableRead());
+      c('Script', 'Run lines (for actors)', () => SD.actor.runLines(d));
+      c('Script', 'Sides…', () => SD.actor.sides(d));
+      c('Script', 'Cue script…', () => SD.actor.cueScript(d));
       c('Script', (spell.on ? 'Turn off' : 'Turn on') + ' spell check', () => toggleSpell());
       c('Script', 'Rename a character everywhere…', () => renameCharacter());
       c('Script', 'Lock scene numbers / revisions…', () => productionMenu($('#toolbar') || document.body, d));
       c('Script', 'Start a revision…', () => startRevision(d));
+      c('Script', 'Drafts & compare…', () => SD.drafts.open(d));
+      c('Script', 'Save this draft…', () => { const n = 'Draft ' + (SD.drafts.list(d).length + 1); SD.drafts.save(d, n); toast('Saved as “' + n + '”.'); });
       for (const [v, l] of [['script', 'Script'], ['title', 'Title page'], ['outline', 'Outline'], ['cards', 'Index cards'], ['arcs', 'Character arcs'], ['reports', 'Reports']]) c('View', l, () => setView(v));
       for (const t of SD.SCRIPT_TYPES[d.scriptType].elements) c('Element', 'Turn into ' + SD.labelFor(d.scriptType, t), () => { setView('script'); editor.setType(t); });
       for (const s of SD.getScenes(d)) c('Scene', `${s.number}. ${(s.el.text || 'Untitled').toUpperCase()}`, () => goToScene(s.id));
@@ -7456,6 +7472,8 @@
     tab: (kind, fallback) => state.kindTab[kind] || fallback,
     goComment: (d, el, c) => goComment(d, el, c),
     editorStale: () => { state.editorStale = true; },
+    tableVoice: (name) => voiceFor(name),
+    readRate: () => readSettings().rate || 1,
   };
 
   async function openExample(path, name) {

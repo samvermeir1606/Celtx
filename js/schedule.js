@@ -210,6 +210,7 @@
                 { label: 'Print call sheet', run: () => U.printNodes('print-sched', [callSheet(d, x)], { title: d.name + ' - call sheet' }) },
                 { label: 'Call times…', run: () => callTimes(d, x) },
                 { label: '✉ Send call sheet…', run: () => sendCallSheet(d, x) },
+                { label: '📄 Sides for this day…', run: () => { const sc = source(d); if (!sc) { U.toast('Link a script first.'); return; } SD.actor.sides(sc, { sceneIds: x.scenes.slice(), header: 'SIDES · DAY ' + (i + 1) + (x.date ? ' · ' + x.date : '') }); } },
                 { label: 'Insert a day after', run: () => addDay(d, x) },
                 { label: 'Move earlier', run: () => { if (i > 0) { d.days.splice(i, 1); d.days.splice(i - 1, 0, x); changed(); redraw(); } } },
                 { label: 'Move later', run: () => { if (i < d.days.length - 1) { d.days.splice(i, 1); d.days.splice(i + 1, 0, x); changed(); redraw(); } } },

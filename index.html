@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=23">
-  <link rel="stylesheet" href="css/script.css?v=23">
+  <link rel="stylesheet" href="css/app.css?v=24">
+  <link rel="stylesheet" href="css/script.css?v=24">
   <style id="page-size-style">@page { size: letter; }</style>
 </head>
 <body>
@@ -93,7 +93,7 @@
                 <button class="menu-item" data-action="add-storyline">〰️ Storyline (character flow)</button>
                 <button class="menu-item" data-action="add-storyboard">🎞️ Storyboard</button>
                 <button class="menu-item" data-action="add-beatboard">🧭 Beat Board</button>
-                <button class="menu-item" data-action="add-series">📺 Series Bible (season, storylines, arcs)</button>
+                <button class="menu-item" data-action="add-series">📺 Series Bible &amp; writers’ room</button>
                 <button class="menu-item" data-action="add-sketch">📐 Sketch (camera &amp; set plan)</button>
                 <button class="menu-item" data-action="add-timeline">⏳ Timeline (story order vs. plot order)</button>
                 <button class="menu-item" data-action="add-relations">🕸️ Relationship Map</button>
@@ -110,6 +110,7 @@
                 <button class="menu-item" data-action="add-paperwork">📋 Paperwork (releases, permits, licences)</button>
                 <button class="menu-item" data-action="add-sound">🎵 Sound &amp; music (cue sheet, sound list)</button>
                 <button class="menu-item" data-action="add-voice">🎙️ Voice-over session</button>
+                <button class="menu-item" data-action="add-rehearsal">🪑 Rehearsal notes (sessions, notes, blocking)</button>
                 <div class="menu-label">Release</div>
                 <button class="menu-item" data-action="add-credits">🎬 Credits</button>
                 <button class="menu-item" data-action="add-presskit">📰 Press kit</button>
@@ -154,38 +155,42 @@
   <div class="drop-overlay">Drop a .scriptdesk, .celtx, .fountain, .fdx or .md file to open it</div>
   <input type="file" id="file-input" accept=".scriptworld,.scriptdesk,.scriptdesk-review,.json,.celtx,.fountain,.spmd,.txt,.fdx,.md,.markdown" hidden>
 
-  <script src="js/formats.js?v=23"></script>
-  <script src="js/catalog.js?v=23"></script>
-  <script src="js/storyline.js?v=23"></script>
-  <script src="js/storyboard.js?v=23"></script>
-  <script src="js/beatboard.js?v=23"></script>
-  <script src="js/sketch.js?v=23"></script>
-  <script src="js/schedule.js?v=23"></script>
-  <script src="js/budget.js?v=23"></script>
-  <script src="js/timeline.js?v=23"></script>
-  <script src="js/relations.js?v=23"></script>
-  <script src="js/moodboard.js?v=23"></script>
-  <script src="js/locmap.js?v=23"></script>
-  <script src="js/review.js?v=23"></script>
-  <script src="js/touch.js?v=23"></script>
-  <script src="js/paginate.js?v=23"></script>
-  <script src="js/pdf.js?v=23"></script>
-  <script src="js/markdown.js?v=23"></script>
-  <script src="js/formats-io.js?v=23"></script>
-  <script src="js/editor.js?v=23"></script>
-  <script src="js/discover.js?v=23"></script>
-  <script src="js/sync.js?v=23"></script>
-  <script src="js/graph.js?v=23"></script>
-  <script src="js/world.js?v=23"></script>
-  <script src="js/world-ui.js?v=23"></script>
-  <script src="js/series.js?v=23"></script>
-  <script src="js/branch.js?v=23"></script>
-  <script src="js/figures.js?v=23"></script>
-  <script src="js/shots.js?v=23"></script>
-  <script src="js/people.js?v=23"></script>
-  <script src="js/sound.js?v=23"></script>
-  <script src="js/release.js?v=23"></script>
-  <script src="js/feedback.js?v=23"></script>
-  <script src="js/app.js?v=23"></script>
+  <script src="js/formats.js?v=24"></script>
+  <script src="js/catalog.js?v=24"></script>
+  <script src="js/storyline.js?v=24"></script>
+  <script src="js/storyboard.js?v=24"></script>
+  <script src="js/beatboard.js?v=24"></script>
+  <script src="js/sketch.js?v=24"></script>
+  <script src="js/schedule.js?v=24"></script>
+  <script src="js/budget.js?v=24"></script>
+  <script src="js/timeline.js?v=24"></script>
+  <script src="js/relations.js?v=24"></script>
+  <script src="js/moodboard.js?v=24"></script>
+  <script src="js/locmap.js?v=24"></script>
+  <script src="js/review.js?v=24"></script>
+  <script src="js/touch.js?v=24"></script>
+  <script src="js/paginate.js?v=24"></script>
+  <script src="js/pdf.js?v=24"></script>
+  <script src="js/markdown.js?v=24"></script>
+  <script src="js/formats-io.js?v=24"></script>
+  <script src="js/editor.js?v=24"></script>
+  <script src="js/discover.js?v=24"></script>
+  <script src="js/sync.js?v=24"></script>
+  <script src="js/graph.js?v=24"></script>
+  <script src="js/world.js?v=24"></script>
+  <script src="js/world-ui.js?v=24"></script>
+  <script src="js/series.js?v=24"></script>
+  <script src="js/room.js?v=24"></script>
+  <script src="js/branch.js?v=24"></script>
+  <script src="js/figures.js?v=24"></script>
+  <script src="js/shots.js?v=24"></script>
+  <script src="js/people.js?v=24"></script>
+  <script src="js/sound.js?v=24"></script>
+  <script src="js/release.js?v=24"></script>
+  <script src="js/feedback.js?v=24"></script>
+  <script src="js/drafts.js?v=24"></script>
+  <script src="js/actor.js?v=24"></script>
+  <script src="js/rehearsal.js?v=24"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 </html>

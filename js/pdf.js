@@ -70,10 +70,30 @@
         if (afterMap.has(e.id)) pending = afterMap.get(e.id);
       }
       for (const o of pending) out.push({ id: 'om-' + o.id, type: 'scene', text: 'OMITTED', sceneNo: o.no });
-      return { scriptType: doc.scriptType, elements: out };
+      return { scriptType: doc.scriptType, elements: out, production: doc.production };
     }
-    return { scriptType: doc.scriptType, elements: els };
+    return { scriptType: doc.scriptType, elements: els, production: doc.production };
   }
+  SD.printableScript = printable;
+
+  // Lock the pages: remember where every page starts, so later changes make A-pages instead of moving everything.
+  SD.lockPages = (doc, size) => {
+    const pr = SD.production(doc);
+    pr.pagesLocked = false;
+    const pg = SD.paginate(printable(doc), { size });
+    pr.pageLocks = pg.pages.slice(1).map((p) => {
+      const lines = p.lines.filter((l) => l.elId);
+      const first = lines[0];
+      if (!first) return { no: p.no };
+      if (pg.pageOf.get(first.elId) === p.no) return { no: p.no, elId: first.elId };
+      const next = lines.find((l) => pg.pageOf.get(l.elId) === p.no);
+      return { no: p.no, prev: first.elId, elId: next ? next.elId : null };
+    });
+    pr.pagesLocked = true;
+    pr.lockSize = size || 'letter';
+    pr.pagesLockedAt = new Date().toISOString();
+    return pg.count;
+  };
 
   /* Everything that goes on paper, in inches.
      opts: { size, sceneNumbers, revisionMarks: 'current'|'all'|'none', titlePage: bool, onlyRevised: bool } */
@@ -114,7 +134,7 @@
         let x = ln.x;
         if (L.align === 'right') x = pg.left + 6.0 - len;
         else if (L.align === 'center') x = pg.left + (L.col === 'right' ? 3.17 : 0) + ((L.col ? 2.82 : 6.0) - len) / 2;
-        items.push({ x, y, text: ln.text, fmt: ln.fmt || [], style: L });
+        items.push({ x, y, text: ln.text, fmt: ln.fmt || [], style: L, mark: !!(opts.highlight && opts.highlight.has(ln.elId)) });
         // scene numbers in both margins, on the first line of the heading
         if (showNums && ln.type === st && !firstLine.has(ln.elId)) {
           firstLine.add(ln.elId);
@@ -124,12 +144,14 @@
         const isRev = ln.rev && (marks === 'all' || (marks === 'current' && rev && ln.rev === rev.id));
         if (isRev) { items.push({ x: P.w - 0.45, y, text: '*', fmt: [], style: {} }); revised = true; }
       }
+      // an added page (12A) always goes out with the revision
+      if (p.added && rev && marks !== 'none') revised = true;
       // page number top right from page 2, with the revision when this page changed
-      if (p.no > 1 || revised) {
-        const head = [revised && rev ? `${rev.name} Rev. ${rev.date || ''}`.trim() : '', p.no > 1 ? p.no + '.' : ''].filter(Boolean).join('   ');
+      if (p.no > 1 || revised || (p.label && p.label !== '1')) {
+        const head = [revised && rev ? `${rev.name} Rev. ${rev.date || ''}`.trim() : '', p.no > 1 || p.label ? (p.label || p.no) + '.' : ''].filter(Boolean).join('   ');
         items.push({ x: P.w - 1 - head.length / CPI, y: 0.5, text: head, fmt: [], style: {} });
       }
-      pages.push({ no: p.no, items, revised });
+      pages.push({ no: p.no, label: p.label || String(p.no), added: !!p.added, items, revised });
     }
     return { pages: opts.onlyRevised ? pages.filter((p) => p.revised) : pages, size: pg.size, w: P.w, h: P.h, count: pg.count };
   };
@@ -164,6 +186,8 @@
       for (const it of p.items) {
         const base = it.y * 72 + 9.5; // baseline of a 12pt line
         let x = it.x * 72;
+        if (it.mark && it.text.trim()) cs += `q 1 0.93 0.55 rg ${n2(x - 2)} ${n2(H - base - 3)} ${n2([...it.text].length * 7.2 + 4)} 12 re f Q
+`;
         for (const [t, f0] of SD.fmtSegments(it.text, it.fmt)) {
           if (!t) continue;
           const f = f0 | (it.style.bold ? 1 : 0) | (it.style.italic ? 2 : 0) | (it.style.underline ? 4 : 0);
@@ -201,7 +225,7 @@
       page.style.height = layout.h + 'in';
       for (const it of p.items) {
         const s = document.createElement('div');
-        s.className = 'pp-line';
+        s.className = 'pp-line' + (it.mark && it.text.trim() ? ' pp-mark' : '');
         s.style.left = it.x + 'in';
         s.style.top = it.y + 'in';
         if (it.style.bold) s.style.fontWeight = '700';

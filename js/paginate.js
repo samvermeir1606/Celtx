@@ -68,10 +68,16 @@
   // Signature of a script's contents, so the layout is only worked out again when something changed.
   const cache = new WeakMap();
   const sig = (doc, opts) => {
-    let k = doc.scriptType + '|' + doc.elements.length + '|' + (opts.size || '') + '|' + (opts.rev || '');
+    let k = doc.scriptType + '|' + doc.elements.length + '|' + (opts.size || '') + '|' + (opts.rev || '') + '|' + pageLocks(doc, opts).map((l) => l.no + (l.elId || '') + (l.prev || '')).join(',');
     let h = 0;
     for (const e of doc.elements) { const t = e.type + (e.text || '') + (e.dual ? '^' : '') + (e.rev || '') + (e.sceneNo || ''); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; }
     return k + '|' + h;
+  };
+
+  // locked pages (production): where each page started when the pages were locked, for this paper size
+  const pageLocks = (doc, opts) => {
+    const pr = doc.production;
+    return pr && pr.pagesLocked && Array.isArray(pr.pageLocks) && (pr.lockSize || 'letter') === (opts.size || 'letter') ? pr.pageLocks : [];
   };
 
   /* Lay out a script.
@@ -94,6 +100,12 @@
     const newPage = () => { page = { no: pages.length + 1, lines: [] }; pages.push(page); row = 0; };
     newPage();
     const left = () => MAX - row;
+    // locked pages: keep every locked page starting where it did; what no longer fits makes 12A, 12B…
+    const locks = pageLocks(doc, opts);
+    const lockByEl = new Map(), lockByPrev = new Map(), used = new Set();
+    for (const l of locks) { if (l.elId) lockByEl.set(l.elId, l); if (l.prev) lockByPrev.set(l.prev, l); }
+    const claim = (l) => { if (l && !used.has(l)) { used.add(l); page.lock = l; } };
+    let lastId = null;
 
     // one element as a list of printable lines
     const linesOf = (e) => {
@@ -117,6 +129,14 @@
 
     for (let i = 0; i < els.length; i++) {
       const e = els[i];
+      if (locks.length) {
+        // a page that used to start inside the element before this one: it no longer splits, so start it here
+        const pk = lastId && lockByPrev.get(lastId);
+        if (pk && !used.has(pk)) { if (row > 0) newPage(); claim(pk); }
+        const lk = lockByEl.get(e.id);
+        if (lk && !used.has(lk)) { if (row > 0) newPage(); claim(lk); }
+        lastId = e.id;
+      }
       // new pages: TV acts, sitcom scenes
       if (row > 0 && ((e.type === 'act' && !/^\s*END OF/i.test(e.text || '') && (st === 'teleplay' || st === 'sitcom')) || (st === 'sitcom' && e.type === 'scene' && !(i > 0 && els[i - 1].type === 'act')))) newPage();
 
@@ -209,6 +229,7 @@
           const splitEl = flat[cut + 1].el;
           const splitFrac = flat[cut + 1].k / flat[cut + 1].n;
           newPage();
+          claim(lockByPrev.get(e.id));
           const name = SD.charName(e.text) || (e.text || '').toUpperCase();
           breaks.push({ elId: flat[cut + 1].k === 0 ? splitEl.id : splitEl.id, frac: splitFrac });
           put({ text: name + " (CONT'D)", fmt: [], style: charStyle, elId: e.id, type: 'character', rev: '', kind: 'contd' });
@@ -236,6 +257,7 @@
           startEl(e);
           for (let k = 0; k <= cut; k++) put(lines[k]);
           newPage();
+          claim(lockByPrev.get(e.id));
           breaks.push({ elId: e.id, frac: (cut + 1) / lines.length });
           for (let k = cut + 1; k < lines.length; k++) put(lines[k]);
           continue;
@@ -247,7 +269,20 @@
       lines.forEach((ln) => put(ln));
     }
     // empty last page (only when the script is empty) stays
-    const result = { pages, pageOf, breaks, count: pages.length, linesPerPage: MAX, size, page: P, top: TOP, left: LEFT };
+    // page labels: locked numbers, A-pages after them, and pages that are gone joined to the one before (12-13)
+    if (locks.length) {
+      pages[0].lock = pages[0].lock || { no: 1 };
+      let last = null, letter = 0;
+      for (const p of pages) {
+        if (p.lock) { last = p.lock.no; letter = 0; p.label = String(last); }
+        else { letter++; p.label = last + SD.shotLetters(letter - 1); p.added = true; }
+      }
+      for (const l of locks.filter((x) => !used.has(x))) {
+        const host = pages.filter((p) => p.lock && p.lock.no < l.no).pop();
+        if (host) { host.upTo = Math.max(host.upTo || 0, l.no); host.label = host.lock.no + '-' + host.upTo; }
+      }
+    }
+    const result = { pages, pageOf, breaks, count: pages.length, linesPerPage: MAX, size, page: P, top: TOP, left: LEFT, locked: locks.length > 0 };
     cache.set(doc, { key, result });
     return result;
   };

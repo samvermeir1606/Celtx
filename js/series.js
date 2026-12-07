@@ -12,7 +12,7 @@
   const K = {
     icon: '📺',
     label: 'Series Bible',
-    tabs: [['board', 'Season board'], ['arcs', 'Character arcs'], ['episodes', 'Episodes'], ['bible', 'The bible']],
+    tabs: [['board', 'Season board'], ['arcs', 'Character arcs'], ['episodes', 'Episodes'], ['room', 'Writers’ room'], ['assign', 'Writers & deadlines'], ['meetings', 'Room notes'], ['threads', 'Running threads'], ['bible', 'The bible']],
     create(project, name) {
       const d = K.normalize({ id: SD.uid(), kind: 'series', name });
       // start from the scripts already in the project
@@ -30,6 +30,7 @@
       for (const a of d.arcs) { a.id = a.id || SD.uid(); a.beats = a.beats && typeof a.beats === 'object' ? a.beats : {}; }
       d.bible = d.bible && typeof d.bible === 'object' ? d.bible : {};
       d.season = d.season || 1;
+      if (SD.room) SD.room.normalize(d);
       return d;
     },
     hasContent: (d) => d.episodes.some((e) => e.title || e.logline || Object.values(e.cells).some(Boolean)) || d.arcs.length > 0,
@@ -51,7 +52,7 @@
     },
     render(root, d) {
       const tab = U().tab('series', 'board');
-      root.append(tab === 'arcs' ? arcs(d) : tab === 'episodes' ? episodes(d) : tab === 'bible' ? bible(d) : board(d));
+      root.append(['room', 'assign', 'meetings', 'threads'].includes(tab) ? SD.room.render(tab, d) : tab === 'arcs' ? arcs(d) : tab === 'episodes' ? episodes(d) : tab === 'bible' ? bible(d) : board(d));
     },
     print(d) {
       const { h, printNodes, project } = U();

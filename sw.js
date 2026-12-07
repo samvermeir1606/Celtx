@@ -1,6 +1,6 @@
 /* Scriptdesk — offline support. Keeps a copy of the app so it opens without an internet connection.
    When you change any file, raise VERSION here and the ?v= numbers in index.html. */
-const VERSION = '23';
+const VERSION = '24';
 const CACHE = 'scriptdesk-v' + VERSION;
 const RUNTIME = 'scriptdesk-runtime';
 const ASSETS = [
@@ -14,7 +14,7 @@ const ASSETS = [
   'css/app.css?v=' + VERSION,
   'css/script.css?v=' + VERSION,
   'css/script.css',
-  ...['formats', 'paginate', 'pdf', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'review', 'markdown', 'formats-io', 'editor', 'touch', 'discover', 'sync', 'graph', 'world', 'world-ui', 'series', 'branch', 'figures', 'shots', 'people', 'sound', 'release', 'feedback', 'app'].map((n) => `js/${n}.js?v=${VERSION}`),
+  ...['formats', 'paginate', 'pdf', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'review', 'markdown', 'formats-io', 'editor', 'touch', 'discover', 'sync', 'graph', 'world', 'world-ui', 'series', 'room', 'branch', 'figures', 'shots', 'people', 'sound', 'release', 'feedback', 'drafts', 'actor', 'rehearsal', 'app'].map((n) => `js/${n}.js?v=${VERSION}`),
   'examples/index.json',
 ];
 
