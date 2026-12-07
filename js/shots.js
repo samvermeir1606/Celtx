@@ -944,13 +944,18 @@
     const cNum = h('input', { type: 'checkbox', checked: true });
     const cSub = h('input', { type: 'checkbox', checked: true });
     const cGuide = h('input', { type: 'checkbox', checked: !!ctx.guide, disabled: !ctx.guide });
+    // recorded voice-over lines (a Voice-over session from this storyboard)
+    const takes = [];
+    ctx.list.forEach((x, i) => S.dialogueOf(x.shot).forEach((l, k) => { const t = SD.voiceTake && SD.voiceTake(U().project, x.shot.id, k); if (t) takes.push({ i, k, t }); }));
+    const cVo = h('input', { type: 'checkbox', checked: takes.length > 0, disabled: !takes.length });
     const total = ctx.list.reduce((n, x) => n + shotLen(x.shot), 0);
     const ok = await modal({ title: 'Animatic as a video', body: h('div', { class: 'print-opts' },
       h('p', { class: 'muted small' }, `${ctx.list.length} shots, ${SD.formatSeconds(total / 1000)}. The video records in real time, so this takes as long as the animatic. Keep this tab open.`),
       h('label', { class: 'check' }, cNum, ' Shot numbers'),
       h('label', { class: 'check' }, cSub, ' Dialogue as subtitles'),
       h('label', { class: 'check' }, cGuide, ctx.guide ? ' Guide track (your recorded sound)' : ' Guide track — record one in Play first'),
-      h('p', { class: 'muted small' }, 'Voices read by the browser can’t be recorded into the file; record a guide track for sound.')),
+      h('label', { class: 'check' }, cVo, takes.length ? ` Recorded voice-over lines (${takes.length})` : ' Recorded voice-over lines — record them in a Voice-over session'),
+      h('p', { class: 'muted small' }, 'Voices read by the browser can’t be recorded into the file; record a guide track or a voice-over session for sound.')),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Record video', value: true, primary: true }] });
     if (!ok) return;
     const W = ctx.ratio >= 1 ? 1280 : Math.round(1280 * ctx.ratio), H = ctx.ratio >= 1 ? Math.round(1280 / ctx.ratio) : 1280;
@@ -968,14 +973,30 @@
       return o;
     }));
     const stream = cv.captureStream(30);
-    let audio = null, ac = null;
+    let audio = null, ac = null, dest = null;
+    const useVo = cVo.checked && takes.length;
+    if ((cGuide.checked && ctx.guide) || useVo) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      dest = ac.createMediaStreamDestination();
+      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    }
     if (cGuide.checked && ctx.guide) {
       audio = new Audio(ctx.guide.src);
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-      const src = ac.createMediaElementSource(audio);
-      const dest = ac.createMediaStreamDestination();
-      src.connect(dest);
-      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      ac.createMediaElementSource(audio).connect(dest);
+    }
+    // decode the voice-over takes; each shot's lines follow each other from the start of the shot
+    const voBufs = [];
+    if (useVo) {
+      const shotStarts = S.timeline(ctx.list);
+      const used = new Map();
+      for (const x of takes) {
+        try {
+          const buf = await ac.decodeAudioData(await (await fetch(x.t.src)).arrayBuffer());
+          const off = used.get(x.i) || 0;
+          voBufs.push({ buf, at: shotStarts[x.i] / 1000 + off });
+          used.set(x.i, off + buf.duration);
+        } catch (e) { /* a take this browser can't play */ }
+      }
     }
     const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
     const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined);
@@ -993,6 +1014,7 @@
     const gFrom = audio ? Math.max(0, ctx.list.findIndex((x) => x.shot.id === ctx.guide.from)) : 0;
     let audioOn = false;
     rec.start(500);
+    if (voBufs.length) { const now = ac.currentTime + 0.05; for (const v of voBufs) { const s = ac.createBufferSource(); s.buffer = v.buf; s.connect(dest); s.start(now + v.at); } }
     let timer;
     const done = new Promise((res) => { timer = setInterval(() => {
       const t = performance.now() - t0;

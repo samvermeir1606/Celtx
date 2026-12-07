@@ -438,7 +438,7 @@
     state.docId = id;
     state.sceneId = null;
     const d = currentDoc();
-    if (d && d.kind === 'script' && !['script', 'title', 'outline', 'cards', 'arcs', 'reports'].includes(state.view)) state.view = 'script';
+    if (d && d.kind === 'script' && !['script', 'title', 'outline', 'cards', 'arcs', 'reports', 'feedback'].includes(state.view)) state.view = 'script';
     if (d && d.kind === 'script') state.view = state.view || 'script';
     state.editorStale = true;
     document.body.classList.remove('show-sidebar');
@@ -693,6 +693,7 @@
       else if (state.view === 'outline') renderOutline(ov, d);
       else if (state.view === 'arcs') renderArcs(ov, d);
       else if (state.view === 'reports') renderReports(ov, d);
+      else if (state.view === 'feedback') SD.feedback.render(ov, d);
     }
     renderNavigator();
     renderInspector();
@@ -741,7 +742,7 @@
       }, label)));
       return;
     }
-    const defs = [['script', 'Script'], ['title', 'Title Page'], ['outline', 'Outline'], ['cards', d.scriptType === 'comic' ? 'Page Cards' : 'Index Cards'], ['arcs', 'Arcs'], ['reports', 'Reports']];
+    const defs = [['script', 'Script'], ['title', 'Title Page'], ['outline', 'Outline'], ['cards', d.scriptType === 'comic' ? 'Page Cards' : 'Index Cards'], ['arcs', 'Arcs'], ['reports', 'Reports'], ['feedback', 'Feedback']];
     tabs.replaceChildren(...defs.map(([v, label]) => h('button', {
       class: 'tab' + (state.view === v ? ' active' : ''),
       onclick: () => setView(v),
@@ -767,6 +768,7 @@
     if (d && d.kind === 'storyboard') { tb.replaceChildren(...storyboardToolbar(d)); return; }
     if (d && SD.KINDS[d.kind]) { tb.replaceChildren(...(SD.KINDS[d.kind].toolbar ? SD.KINDS[d.kind].toolbar(d) : [])); return; }
     if (d && d.kind === 'note') { tb.replaceChildren(...noteToolbar(d)); return; }
+    if (d && d.kind === 'script' && state.view === 'feedback') { tb.replaceChildren(...SD.feedback.toolbar(d)); return; }
     if (!d || d.kind !== 'script' || state.view !== 'script') { tb.replaceChildren(); return; }
     const types = SD.SCRIPT_TYPES[d.scriptType];
     const sel = h('select', {
@@ -1139,6 +1141,7 @@
   function buildReport(d, tab) {
     const scenes = SD.getScenes(d);
     if (tab === 'health') return healthReport(d);
+    if (tab === 'pacing') return pacingReport(d);
     if (tab === 'setups') return setupsReport(d);
     if (tab === 'continuity') return continuityReport(d);
     if (tab === 'scenes') {
@@ -1190,7 +1193,7 @@
   }
 
   function renderReports(root, d) {
-    const tabs = [['health', 'Health'], ['setups', 'Setups & payoffs'], ['continuity', 'Continuity'], ['scenes', 'Scenes'], ['characters', 'Characters'], ['locations', 'Locations'], ['breakdown', 'Breakdown sheets']];
+    const tabs = [['health', 'Health'], ['pacing', 'Pacing'], ['setups', 'Setups & payoffs'], ['continuity', 'Continuity'], ['scenes', 'Scenes'], ['characters', 'Characters'], ['locations', 'Locations'], ['breakdown', 'Breakdown sheets']];
     const words = SD.wordCount(d);
     const est = SD.estimate(d);
     const scenes = SD.getScenes(d);
@@ -1538,6 +1541,7 @@
       { label: 'Shot list (CSV spreadsheet)', run: () => download(safeName(d.name) + ' - shot list.csv', sbShotListCSV(d), 'text/csv;charset=utf-8') },
       { label: 'Animatic as a video…', run: () => SD.shots.exportVideo({ list: sbFlat(d), ratio: SD.FRAME_RATIOS[d.ratio], name: d.name, guide: d.guide }) },
       { label: '👥 Crew page — one file to send to the crew…', run: () => sbCrewPage(d) },
+      { label: 'Subtitles of the dialogue (.srt / .vtt)…', run: () => SD.subtitles.open(d.id) },
       '-',
       { label: (game ? '🎮 ' : '') + 'Cutscene sheet for Unity / a game engine (JSON)…', run: async () => {
         const cImg = h('input', { type: 'checkbox' });
@@ -2235,11 +2239,37 @@
       if (Math.abs(audio.currentTime - t / 1000) > 0.25) audio.currentTime = t / 1000;
       if (audio.paused) audio.play().catch(() => {});
     };
+    let voAudio = null; // a recorded voice-over line playing
+    const stopVo = () => { if (voAudio) { voAudio.onended = null; voAudio.pause(); voAudio = null; } };
     const speak = () => {
-      if (!voices || recording || spoke === at || !window.speechSynthesis) return;
+      if (!voices || recording || spoke === at) return;
+      const shotNow = list[at].shot;
+      const lines0 = SD.shots.dialogueOf(shotNow);
+      const takes = lines0.map((l, k) => (SD.voiceTake ? SD.voiceTake(state.project, shotNow.id, k) : null));
+      if (takes.some(Boolean)) {
+        // recorded lines from a voice-over session; the browser reads the rest
+        spoke = at; speaking = true; stopVo();
+        if (window.speechSynthesis) speechSynthesis.cancel();
+        const mine = at;
+        const next = (k) => {
+          if (mine !== at || !playing) { speaking = false; return; }
+          if (k >= lines0.length) { speaking = false; voAudio = null; return; }
+          if (takes[k]) { voAudio = new Audio(takes[k].src); voAudio.onended = () => next(k + 1); voAudio.onerror = () => next(k + 1); voAudio.play().catch(() => next(k + 1)); return; }
+          if (!window.speechSynthesis) { next(k + 1); return; }
+          const u = new SpeechSynthesisUtterance(lines0[k].line);
+          const v = SD.shots.voiceFor(lines0[k].who, state.project.voices);
+          if (v.voice) u.voice = v.voice;
+          u.pitch = v.pitch; u.rate = v.rate;
+          u.onend = () => next(k + 1); u.onerror = () => next(k + 1);
+          speechSynthesis.speak(u);
+        };
+        next(0);
+        return;
+      }
+      if (!window.speechSynthesis) return;
       spoke = at;
       speechSynthesis.cancel();
-      const lines = SD.shots.dialogueOf(list[at].shot);
+      const lines = lines0;
       if (!lines.length) return;
       speaking = true;
       lines.forEach((l, k) => {
@@ -2276,9 +2306,9 @@
       syncGuide();
     };
     const play = () => { if (at >= list.length - 1 && !recording) at = 0; playing = true; startedAt = performance.now(); spoke = -1; playBtn.textContent = '⏸ Pause'; show(); clearInterval(timer); timer = setInterval(tick, 40); syncGuide(); };
-    const stop = () => { playing = false; clearInterval(timer); playBtn.textContent = '▶ Play'; if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; if (audio) audio.pause(); };
+    const stop = () => { playing = false; clearInterval(timer); playBtn.textContent = '▶ Play'; if (window.speechSynthesis) speechSynthesis.cancel(); stopVo(); speaking = false; if (audio) audio.pause(); };
     const toggle = () => (playing ? stop() : play());
-    const go = (k) => { at = Math.max(0, Math.min(list.length - 1, k)); startedAt = performance.now(); spoke = -1; bar.firstChild.style.width = '0%'; if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; show(); syncGuide(); };
+    const go = (k) => { at = Math.max(0, Math.min(list.length - 1, k)); startedAt = performance.now(); spoke = -1; bar.firstChild.style.width = '0%'; if (window.speechSynthesis) speechSynthesis.cancel(); stopVo(); speaking = false; show(); syncGuide(); };
     const close = () => { if (recording) recording.stop(); stop(); document.removeEventListener('keydown', onKey, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); overlay.remove(); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
@@ -3830,7 +3860,7 @@
   function printReport(d) {
     const root = $('#print-root');
     root.className = 'print-report';
-    root.replaceChildren(h('h1', {}, `${d.titlePage.title || d.name} — ${({ scenes: 'Scene report', characters: 'Character report', locations: 'Location report', breakdown: 'Breakdown sheets' })[state.reportTab]}`), buildReport(d, state.reportTab));
+    root.replaceChildren(h('h1', {}, `${d.titlePage.title || d.name} — ${({ health: 'Health', pacing: 'Pacing', setups: 'Setups & payoffs', continuity: 'Continuity', scenes: 'Scene report', characters: 'Character report', locations: 'Location report', breakdown: 'Breakdown sheets' })[state.reportTab]}`), buildReport(d, state.reportTab));
     window.print();
   }
 
@@ -4045,6 +4075,7 @@
       'export-pdf': () => exportPDF(),
       submission: () => selectDoc('__submit'),
       pitch: () => { state.pitchTab = 'deck'; selectDoc('__pitch'); },
+      subtitles: () => { const d = currentDoc(); SD.subtitles.open(d && (d.kind === 'script' || d.kind === 'storyboard') ? d.id : null); },
       palette: () => openPalette(),
       'add-folder': () => addFolder(),
       example: (a) => openExample(a.dataset.file, a.dataset.name),
@@ -5041,12 +5072,14 @@
     const cur = currentDoc();
     const which = h('select', { class: 'select' }, scripts.map((d) => h('option', { value: d.id, selected: cur && cur.id === d.id }, d.name)));
     const msg = h('textarea', { class: 'input', rows: 3, placeholder: 'A note for the reader, e.g. “Does the ending land? Is Act 2 too long?”' });
+    const askCov = h('input', { type: 'checkbox' });
     const ok = await modal({
       title: 'Review copy',
       body: h('div', {},
         h('p', {}, 'Makes one HTML file you can send to a reader. They open it in any browser — no account, no install — select words, write comments, and send you back a small comments file. Drop that file onto Scriptdesk to add their comments to your script.'),
         h('label', { class: 'lbl' }, 'Script'), which,
-        h('label', { class: 'lbl' }, 'Message for the reader'), msg),
+        h('label', { class: 'lbl' }, 'Message for the reader'), msg,
+        h('label', { class: 'check' }, askCov, ' Ask for a coverage report too (grades, a verdict, what works and what doesn’t)')),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Download review copy', value: true, primary: true }],
     });
     if (!ok) return;
@@ -5056,6 +5089,7 @@
     const data = {
       app: 'scriptdesk-review', version: 1, docId: d.id, docName: d.name, project: state.project.title, scriptType: d.scriptType,
       created: new Date().toISOString(), message: msg.value.trim(), sceneNumbers: !!state.project.settings.sceneNumbers,
+      coverage: askCov.checked ? { areas: SD.COVERAGE.AREAS, grades: SD.COVERAGE.GRADES, verdicts: SD.COVERAGE.VERDICTS } : null,
       titlePage: d.titlePage, elements: d.elements.map((e) => Object.assign({ id: e.id, type: e.type, text: e.text }, e.fmt ? { fmt: e.fmt } : null, e.dual ? { dual: true } : null)),
     };
     download(safeName((d.titlePage.title || d.name) + ' - review copy') + '.html', SD.reviewCopyHTML(data, css), 'text/html;charset=utf-8');
@@ -5078,11 +5112,12 @@
       (el.comments = el.comments || []).push({ id: c.id || SD.uid(), text: String(c.text) + note, quote: note ? '' : c.quote || '', start: +c.start || 0, end: +c.end || 0, created: c.created || new Date().toISOString(), done: false, author: data.reviewer || 'Reader' });
       added++;
     }
+    const cov = data.coverage && SD.feedback.addCoverage(d, data.coverage, data.reviewer);
     if (editor.doc === d) { state.editorStale = true; }
     markDirty();
-    state.docId = d.id; state.view = 'script';
+    state.docId = d.id; state.view = 'feedback';
     renderDocList(); renderView();
-    toast(added ? `Added ${added} comment${added === 1 ? '' : 's'} from ${data.reviewer || 'your reader'} to “${d.name}”.` + (moved ? ` ${moved} were on lines you deleted; they are on the first line.` : '') : 'These comments were already added.');
+    toast(added || cov ? (added ? `Added ${added} comment${added === 1 ? '' : 's'}` : 'Added') + (cov ? (added ? ' and a coverage report' : ' a coverage report') : '') + ` from ${data.reviewer || 'your reader'} to “${d.name}”.` + (moved ? ` ${moved} were on lines you deleted; they are on the first line.` : '') : 'These comments were already added.');
   }
 
   // =====================================================================
@@ -5215,6 +5250,229 @@
     }
     out.push(card);
     return out;
+  }
+
+  // =====================================================================
+  // pacing: how the story moves — screen time, talk against action, energy, slow stretches, acts
+  // =====================================================================
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const placeOf = (sc) => (sc.el.text || '').toUpperCase().replace(/\s*[-–—]+\s*[^-–—]*$/, '').trim();
+  function pacingData(d) {
+    const H = healthData(d);
+    if (!H.scenes.length) return null;
+    const rows = H.per.map((p) => {
+      const sc = p.scene, secs = Math.max(1, sceneSeconds(sc));
+      const words = p.dw + p.aw;
+      const talk = words ? p.dw / words : 0;
+      const perSpeech = p.speeches ? p.dw / p.speeches : 0;
+      // density: short scenes, quick back-and-forth and short speeches play fast
+      const quick = clamp01(1 - (secs - 30) / 210);
+      const exchange = clamp01((p.speeches / (secs / 60)) / 10);
+      const brief = p.speeches ? clamp01(1 - (perSpeech - 8) / 32) : 0.5;
+      const density = (0.45 * quick + 0.3 * exchange + 0.25 * brief) * 10;
+      const temp = sc.el.temp;
+      const energy = temp != null ? 0.65 * temp + 0.35 * density : density;
+      let notes = 0;
+      for (let i = sc.start; i < sc.end; i++) notes += ((d.elements[i] && d.elements[i].comments) || []).filter((c) => !c.done).length;
+      return { sc, secs, words, talk, density, temp, energy, notes, speakers: [...p.who.keys()].sort().join('|'), place: placeOf(sc), start: 0 };
+    });
+    let t = 0;
+    rows.forEach((r) => { r.start = t; t += r.secs; });
+    const total = t;
+    // smoothed energy (1-2-1) for the curve
+    rows.forEach((r, i) => { const a = rows[i - 1] || r, b = rows[i + 1] || r; r.smooth = (a.energy + 2 * r.energy + b.energy) / 4; });
+    const avgE = rows.reduce((n, r) => n + r.energy * r.secs, 0) / total;
+
+    // acts: ACT lines in the script, else the breaks set here, else a guess at 25 % and 75 %
+    const scenes = H.scenes;
+    let acts, actSource;
+    const actEls = d.elements.map((e, i) => (e.type === 'act' ? i : -1)).filter((i) => i >= 0);
+    if (actEls.length) {
+      const starts = actEls.map((i) => scenes.findIndex((s) => s.start > i)).filter((k) => k > 0);
+      const cuts = [0, ...new Set(starts)].sort((a, b) => a - b);
+      const nameAt = (k, j) => { const i = actEls.filter((x) => x < scenes[k].start).pop(); return (i != null && d.elements[i].text.trim()) || 'Act ' + (j + 1); };
+      acts = cuts.map((k, j) => ({ from: k, to: (cuts[j + 1] || rows.length) - 1, name: nameAt(k, j) }));
+      actSource = 'script';
+    } else {
+      d.pacing = d.pacing || {};
+      const at = (frac) => { const k = rows.findIndex((r) => r.start + r.secs / 2 >= total * frac); return Math.max(1, k < 0 ? rows.length - 1 : k); };
+      let a2 = scenes.findIndex((s) => s.id === d.pacing.act2), a3 = scenes.findIndex((s) => s.id === d.pacing.act3);
+      actSource = a2 > 0 && a3 > a2 ? 'set' : 'guess';
+      if (actSource === 'guess') { a2 = at(0.25); a3 = Math.max(a2 + 1, at(0.75)); }
+      acts = rows.length < 3 ? [{ from: 0, to: rows.length - 1, name: 'Whole script' }]
+        : [{ from: 0, to: a2 - 1, name: 'Act 1' }, { from: a2, to: Math.min(a3, rows.length) - 1, name: 'Act 2' }, { from: Math.min(a3, rows.length - 1), to: rows.length - 1, name: 'Act 3' }].filter((a) => a.to >= a.from);
+    }
+    for (const a of acts) {
+      const rs = rows.slice(a.from, a.to + 1);
+      a.secs = rs.reduce((n, r) => n + r.secs, 0);
+      a.scenes = rs.length;
+      a.talk = rs.reduce((n, r) => n + r.talk * r.words, 0) / Math.max(1, rs.reduce((n, r) => n + r.words, 0));
+      a.energy = rs.reduce((n, r) => n + r.energy * r.secs, 0) / Math.max(1, a.secs);
+      a.start = rs.length ? rs[0].start : 0;
+    }
+
+    // beats from beat boards linked to this script
+    const beats = [];
+    for (const bb of state.project.documents.filter((x) => x.kind === 'beatboard' && x.sourceId === d.id)) {
+      for (const b of bb.beats || []) {
+        const ks = (b.cards || []).map((c) => rows.findIndex((r) => r.sc.id === c.sceneId)).filter((k) => k >= 0);
+        if (ks.length) beats.push({ title: b.title || 'Beat', k: Math.min(...ks), ks, pct: b.pct });
+      }
+    }
+    beats.sort((a, b) => a.k - b.k);
+
+    // where it may slow down
+    const flags = [];
+    const runs = (test, min) => {
+      const out = []; let from = -1;
+      rows.forEach((r, i) => {
+        if (test(r, i)) { if (from < 0) from = i; } else { if (from >= 0 && i - from >= min) out.push([from, i - 1]); from = -1; }
+      });
+      if (from >= 0 && rows.length - from >= min) out.push([from, rows.length - 1]);
+      return out;
+    };
+    const span = ([a, b]) => rows.slice(a, b + 1).reduce((n, r) => n + r.secs, 0);
+    const label = ([a, b]) => `Scenes ${rows[a].sc.number}–${rows[b].sc.number}`;
+    const low = Math.min(avgE - 1, 4.5);
+    for (const r of runs((x) => x.energy < low, 3)) flags.push({ kind: 'slow', range: r, icon: '🐢', text: `${label(r)}: ${r[1] - r[0] + 1} low-energy scenes in a row (${fmtTime(span(r))}).` });
+    for (const r of runs((x) => x.words > 20 && x.talk >= 0.8, 3)) flags.push({ kind: 'talk', range: r, icon: '💬', text: `${label(r)}: mostly talk, ${r[1] - r[0] + 1} scenes in a row with little action.` });
+    for (const r of runs((x) => x.secs >= 180, 3)) flags.push({ kind: 'long', range: r, icon: '⏳', text: `${label(r)}: ${r[1] - r[0] + 1} long scenes in a row (over 3 minutes each).` });
+    for (const r of runs((x, i) => i > 0 && x.place && x.place === rows[i - 1].place, 2)) flags.push({ kind: 'same', range: [r[0] - 1, r[1]], icon: '🔁', text: `${label([r[0] - 1, r[1]])}: ${r[1] - r[0] + 2} scenes in a row at ${rows[r[0]].place.toLowerCase()}.` });
+    for (const r of runs((x, i) => i > 0 && x.speakers && x.speakers.includes('|') && x.speakers === rows[i - 1].speakers, 2)) flags.push({ kind: 'same', range: [r[0] - 1, r[1]], icon: '🔁', text: `${label([r[0] - 1, r[1]])}: the same people talk in ${r[1] - r[0] + 2} scenes in a row (${rows[r[0]].speakers.split('|').join(', ')}).` });
+    if (acts.length === 3 && actSource !== 'script') {
+      const [a1, a2, a3] = acts.map((a) => a.secs / total);
+      if (a1 > 0.33) flags.push({ kind: 'act', range: [acts[0].from, acts[0].to], icon: '📐', text: `Act 1 takes ${Math.round(a1 * 100)}% of the running time; a quarter is usual, so the story may take long to start.` });
+      if (a2 > 0.6) flags.push({ kind: 'act', range: [acts[1].from, acts[1].to], icon: '📐', text: `Act 2 takes ${Math.round(a2 * 100)}%; around half is usual — look for a stretch to cut or a midpoint to lift it.` });
+      if (a3 < 0.12 && rows.length > 6) flags.push({ kind: 'act', range: [acts[2].from, acts[2].to], icon: '📐', text: `Act 3 is only ${Math.round(a3 * 100)}% of the running time; the ending may feel rushed.` });
+    }
+    // big beats that do not land on a peak
+    const sortedE = rows.map((r) => r.energy).sort((a, b) => b - a);
+    const top = sortedE[Math.max(0, Math.floor(rows.length * 0.3) - 1)];
+    for (const b of beats.filter((x) => /midpoint|climax|finale|ordeal|all is lost|resurrection|crisis/i.test(x.title))) {
+      const best = Math.max(...b.ks.map((k) => rows[k].energy));
+      if (rows.length >= 6 && best < top) flags.push({ kind: 'beat', range: [b.k, b.k], icon: '🎯', text: `“${b.title}” (scene ${rows[b.k].sc.number}) is not one of the most intense moments — does it hit hard enough?` });
+    }
+    // reader notes that pile up in a slow stretch
+    const allNotes = rows.reduce((n, r) => n + r.notes, 0);
+    for (const f of flags.filter((x) => x.kind === 'slow' || x.kind === 'talk')) {
+      const n = rows.slice(f.range[0], f.range[1] + 1).reduce((m, r) => m + r.notes, 0);
+      const share = span(f.range) / total;
+      if (n >= 2 && n / Math.max(1, allNotes) > share * 1.5) f.notes = n;
+    }
+    return { H, rows, total, avgE, acts, actSource, beats, flags };
+  }
+
+  function pacingReport(d) {
+    const P = pacingData(d);
+    const wrap = h('div', { class: 'health viz-root pacing' });
+    if (!P) { wrap.append(h('p', { class: 'muted' }, 'Add scenes to see how the story moves.')); return wrap; }
+    const { rows, total, avgE, acts, beats, flags } = P;
+    const timed = rows.filter((r) => r.sc.el.timing && (r.sc.el.timing.manual || r.sc.el.timing.read)).length;
+    const withTemp = rows.filter((r) => r.temp != null).length;
+    const talkAll = rows.reduce((n, r) => n + r.talk * r.words, 0) / Math.max(1, rows.reduce((n, r) => n + r.words, 0));
+    const tile = (v, l, sub) => h('div', { class: 'stat' }, h('div', { class: 'stat-v' }, v), h('div', { class: 'stat-l' }, l), sub ? h('div', { class: 'stat-sub' }, sub) : null);
+    wrap.append(h('div', { class: 'health-tiles' },
+      tile(fmtTime(total), 'Running time', timed ? `${timed} of ${rows.length} scenes timed` : 'estimated, a page a minute'),
+      tile(fmtTime(total / rows.length), 'Average scene'),
+      tile(Math.round(talkAll * 100) + '%', 'Talk', Math.round((1 - talkAll) * 100) + '% action'),
+      tile(avgE.toFixed(1), 'Average energy', withTemp ? `${withTemp} scenes with a temperature` : 'from length and dialogue only'),
+      tile(flags.length || '✓', flags.length === 1 ? 'Thing to look at' : 'Things to look at', flags.length ? '' : 'Nothing stands out')));
+
+    // the big chart: x is screen time
+    const W = Math.max(720, Math.min(2000, rows.length * 18)), L = 40, R = 16, TOP = beats.length ? 34 : 10, CH = 150, STRIP = 30;
+    const yS = TOP + CH + 8, yN = yS + STRIP + 12, Ht = yN + 26;
+    const x = (t) => L + (t / total) * (W - L - R);
+    const y = (e) => TOP + CH - (Math.max(0, Math.min(10, e)) / 10) * (CH - 6);
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, class: 'hchart pace-chart', role: 'img', 'aria-label': 'Energy, screen time and dialogue of each scene' });
+    // slow stretches behind everything
+    for (const f of flags.filter((z) => z.kind === 'slow' || z.kind === 'talk' || z.kind === 'long')) {
+      const a = rows[f.range[0]], b = rows[f.range[1]];
+      svg.append(svgEl('rect', { x: x(a.start), y: TOP, width: Math.max(2, x(b.start + b.secs) - x(a.start)), height: CH + 8 + STRIP, class: 'pace-sag ' + f.kind }));
+    }
+    [0, 5, 10].forEach((v) => svg.append(svgEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'hgrid' }), svgEl('text', { x: 2, y: y(v) + 3, class: 'haxis' }, v === 0 ? 'calm' : v === 10 ? 'intense' : '5')));
+    svg.append(svgEl('line', { x1: L, x2: W - R, y1: y(avgE), y2: y(avgE), class: 'havg' }));
+    // energy curve
+    const pts = rows.map((r) => [x(r.start + r.secs / 2), y(r.smooth)]);
+    if (pts.length > 1) {
+      svg.append(svgEl('path', { d: `M${pts[0][0]},${y(0)} ` + pts.map((p) => `L${p[0]},${p[1]}`).join(' ') + ` L${pts[pts.length - 1][0]},${y(0)} Z`, class: 'harea s1' }));
+      svg.append(svgEl('polyline', { points: pts.map((p) => p.join(',')).join(' '), class: 'hline s1' }));
+    }
+    rows.forEach((r) => { if (r.temp != null) svg.append(svgEl('circle', { cx: x(r.start + r.secs / 2), cy: y(r.energy), r: 3, class: 'hdot s1' })); });
+    // act breaks
+    acts.forEach((a, j) => {
+      if (j) svg.append(svgEl('line', { x1: x(a.start), x2: x(a.start), y1: TOP - 4, y2: yS + STRIP + 4, class: 'pace-act' }));
+      svg.append(svgEl('text', { x: x(a.start) + 4, y: TOP + 10, class: 'haxis pace-actlabel' }, a.name));
+    });
+    // beats along the top
+    beats.forEach((b, j) => {
+      const bx = x(rows[b.k].start);
+      svg.append(svgEl('line', { x1: bx, x2: bx, y1: j % 2 ? 16 : 6, y2: TOP + CH, class: 'pace-beat' }));
+      const g = svgEl('g', {}, svgEl('circle', { cx: bx, cy: j % 2 ? 16 : 6, r: 3.5, class: 'pace-beatdot' }), svgEl('text', { x: bx + 6, y: (j % 2 ? 16 : 6) + 3.5, class: 'haxis pace-beatlabel' }, b.title));
+      hoverable(g, `<b>${esc(b.title)}</b><br>Scene ${rows[b.k].sc.number} · at ${fmtTime(rows[b.k].start)} (${Math.round((rows[b.k].start / total) * 100)}%)` + (b.pct != null && b.pct !== '' ? `<br>Usually around ${b.pct}%` : ''));
+      svg.append(g);
+    });
+    // scene strip: width is screen time, split into talk and action; reader notes underneath
+    rows.forEach((r) => {
+      const x0 = x(r.start), w = Math.max(1, x(r.start + r.secs) - x0), tw = w * r.talk;
+      const g = svgEl('g', {},
+        svgEl('rect', { x: x0 + 0.5, y: yS, width: Math.max(0.5, w - 1), height: STRIP, class: 'pace-act-part' }),
+        tw >= 0.5 ? svgEl('rect', { x: x0 + 0.5, y: yS, width: Math.max(0.5, Math.min(tw, w - 1)), height: STRIP, class: 'pace-talk' }) : '');
+      if (r.notes) g.append(svgEl('circle', { cx: x0 + w / 2, cy: yN, r: Math.min(7, 2.5 + r.notes), class: 'pace-note' }));
+      g.append(svgEl('rect', { x: x0, y: TOP, width: w, height: yN + 8 - TOP, class: 'hhit' }));
+      hoverable(g, `<b>Scene ${r.sc.number}</b><br>${esc((r.sc.el.text || 'Untitled').toUpperCase())}<br>${fmtTime(r.secs)} · ${Math.round(r.talk * 100)}% talk<br>Energy ${r.energy.toFixed(1)}` + (r.temp != null ? ` (temperature ${r.temp} · ${TEMP_WORDS[r.temp]})` : '') + (r.notes ? `<br>${r.notes} open note${r.notes === 1 ? '' : 's'}` : ''));
+      g.addEventListener('click', () => goToScene(r.sc.id));
+      svg.append(g);
+    });
+    // time axis
+    const step = total > 5400 ? 900 : total > 1800 ? 600 : total > 600 ? 300 : total > 180 ? 60 : 30;
+    for (let t = 0; t <= total; t += step) svg.append(svgEl('text', { x: x(t), y: Ht - 2, class: 'haxis mid' }, Math.round(t / 60) + (t ? '' : ' min')));
+    wrap.append(chartCard('How the story moves',
+      'Left to right is screen time, so a long scene takes up more room. The line is the energy of each scene; the strip below is each scene split into talk (blue) and action (orange); dots are open reader notes. Shaded stretches may feel slow. Click a scene to go to it.',
+      svg,
+      h('div', { class: 'legend' },
+        h('span', {}, h('i', { class: 'key s1' }), 'Energy / talk'), h('span', {}, h('i', { class: 'key s2' }), 'Action'),
+        h('span', {}, h('i', { class: 'key pace-k-sag' }), 'May feel slow'),
+        beats.length ? h('span', {}, h('i', { class: 'key pace-k-beat' }), 'Beats from the beat board') : null,
+        h('span', {}, h('i', { class: 'key pace-k-note' }), 'Reader notes'))));
+
+    // what to look at
+    wrap.append(h('section', { class: 'chart-card' }, h('h3', {}, 'Where it may slow down'),
+      flags.length
+        ? h('ul', { class: 'pace-flags' }, flags.map((f) => h('li', {},
+          h('button', { class: 'linklike', onclick: () => goToScene(rows[f.range[0]].sc.id) }, f.icon + ' ' + f.text),
+          f.notes ? h('span', { class: 'pace-noted' }, ` Readers left ${f.notes} notes here too.`) : null)))
+        : h('p', { class: 'muted small' }, 'Nothing stands out: no long runs of slow, talky or similar scenes.'),
+      h('p', { class: 'muted small' }, 'These are hints, not rules: a slow stretch can be exactly what the story needs after a peak.')));
+
+    // acts side by side
+    const ideal = acts.length === 3 ? [25, 50, 25] : null;
+    const scenesAll = P.H.scenes;
+    const actSel = (key, from) => h('select', {
+      class: 'small', onchange: (e) => {
+        d.pacing = d.pacing || {};
+        d.pacing.act2 = d.pacing.act2 || scenesAll[acts[1].from].id; d.pacing.act3 = d.pacing.act3 || scenesAll[acts[2].from].id;
+        d.pacing[key] = e.target.value;
+        const i2 = scenesAll.findIndex((s) => s.id === d.pacing.act2), i3 = scenesAll.findIndex((s) => s.id === d.pacing.act3);
+        if (i3 <= i2) { toast('Act 3 has to start after act 2.'); if (key === 'act2') d.pacing.act3 = (scenesAll[i2 + 1] || scenesAll[i2]).id; else d.pacing.act2 = scenesAll[Math.max(1, i3 - 1)].id; }
+        markDirty(); renderView();
+      },
+    }, scenesAll.slice(1).map((s) => h('option', { value: s.id, selected: s.id === scenesAll[from].id }, `Scene ${s.number}. ${(s.el.text || '').toUpperCase().slice(0, 40)}`)));
+    wrap.append(h('section', { class: 'chart-card' }, h('h3', {}, 'The acts side by side'),
+      h('p', { class: 'muted small' }, P.actSource === 'script' ? 'From the ACT lines in the script.' : P.actSource === 'set' ? 'Act breaks as you set them below.' : 'There are no ACT lines in the script, so the breaks are guessed at a quarter and three quarters of the running time. Set them below.'),
+      h('div', { class: 'pace-acts' }, acts.map((a) => h('div', { class: 'pace-actbar', style: `flex:${Math.max(0.02, a.secs / total)}`, title: `${a.name}: ${fmtTime(a.secs)}` }, h('span', {}, a.name)))),
+      h('table', { class: 'report' },
+        h('thead', {}, h('tr', {}, ['', 'Scenes', 'Screen time', 'Share', ideal ? 'Usual' : null, 'Average scene', 'Talk', 'Energy'].filter((v) => v !== null).map((t) => h('th', {}, t)))),
+        h('tbody', {}, acts.map((a, j) => h('tr', {},
+          h('td', {}, h('strong', {}, a.name)), h('td', {}, a.scenes), h('td', {}, fmtTime(a.secs)), h('td', {}, Math.round((a.secs / total) * 100) + '%'),
+          ideal ? h('td', { class: 'muted' }, '~' + ideal[j] + '%') : null,
+          h('td', {}, fmtTime(a.secs / Math.max(1, a.scenes))), h('td', {}, Math.round(a.talk * 100) + '%'), h('td', {}, a.energy.toFixed(1)))))),
+      P.actSource !== 'script' && acts.length === 3 ? h('div', { class: 'pace-actset' },
+        h('label', {}, 'Act 2 starts at ', actSel('act2', acts[1].from)),
+        h('label', {}, 'Act 3 starts at ', actSel('act3', acts[2].from)),
+        P.actSource === 'set' ? h('button', { class: 'linklike small', onclick: () => { delete d.pacing.act2; delete d.pacing.act3; markDirty(); renderView(); } }, 'guess again') : null) : null));
+
+    wrap.append(h('p', { class: 'muted small' }, 'Energy mixes the temperature you gave a scene (scene panel → Temperature) with how quickly it plays: short scenes, quick back-and-forth and short speeches feel faster. Screen time comes from the stopwatch or the table read, otherwise a page a minute. Scenes without a temperature get only the second part, so set temperatures to make the line yours.'));
+    return wrap;
   }
 
   // =====================================================================
@@ -5745,6 +6003,8 @@
     c('File', 'Export Fountain', () => actionsRun('export-fountain'));
     c('File', 'Export Final Draft (.fdx)', () => actionsRun('export-fdx'));
     c('File', 'Review copy for a reader…', () => actionsRun('review-copy'));
+    c('File', 'Subtitles (.srt / .vtt)…', () => actionsRun('subtitles'));
+    c('Go', 'Reader notes & coverage (Feedback)', () => { const d = currentDoc() && currentDoc().kind === 'script' ? currentDoc() : state.project.documents.find((x) => x.kind === 'script'); if (!d) { toast('Add a script first.'); return; } syncEditor(); state.docId = d.id; state.view = 'feedback'; state.editorStale = true; renderDocList(); renderView(); });
     c('File', 'Submission package (script, one-sheet, synopsis, bios, query letter)', () => selectDoc('__submit'));
     c('Go', 'Home', () => selectDoc('__home'));
     c('Go', 'Master Catalog', () => selectDoc('__catalog'));
@@ -7194,6 +7454,8 @@
     playStoryboard: (docId, seqId) => { const d = state.project.documents.find((x) => x.id === docId); if (d) sbPlay(d, null, seqId); },
     openStoryboard: (docId, seqId) => { state.sbSel = { doc: docId, seq: seqId }; state.sbTab = 'board'; selectDoc(docId); setTimeout(() => state.sbRefresh && state.sbRefresh(seqId), 30); },
     tab: (kind, fallback) => state.kindTab[kind] || fallback,
+    goComment: (d, el, c) => goComment(d, el, c),
+    editorStale: () => { state.editorStale = true; },
   };
 
   async function openExample(path, name) {

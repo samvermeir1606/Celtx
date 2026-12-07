@@ -144,10 +144,38 @@
     };
     draw();
 
+    // an optional coverage report: grades, a verdict and why
+    var cov = data.coverage;
+    var covFilled = function () { var c = st.coverage; if (!c) return false; for (var k in c.grades) if (c.grades[k]) return true; return !!(c.verdict || c.logline || c.synopsis || c.strengths || c.weaknesses || c.comments); };
+    if (cov && cov.areas) {
+      st.coverage = st.coverage || { id: uid(), grades: {}, verdict: '', logline: '', synopsis: '', strengths: '', weaknesses: '', comments: '' };
+      var box = $('#sd-cov');
+      box.hidden = false;
+      box.appendChild(el('h2', null, 'Coverage report'));
+      box.appendChild(el('p', 'muted', 'The writer asked for your overall view too. Fill in what you like.'));
+      var tbl = el('table', 'cov');
+      var hr = el('tr'); hr.appendChild(el('th')); cov.grades.forEach(function (g) { hr.appendChild(el('th', null, g)); }); tbl.appendChild(hr);
+      cov.areas.forEach(function (a) {
+        var tr = el('tr'); tr.appendChild(el('th', null, a[1]));
+        cov.grades.forEach(function (g) { var td = el('td'); var r = document.createElement('input'); r.type = 'radio'; r.name = 'g-' + a[0]; r.checked = st.coverage.grades[a[0]] === g; r.setAttribute('aria-label', a[1] + ': ' + g); r.onchange = function () { st.coverage.grades[a[0]] = g; save(); }; td.appendChild(r); tr.appendChild(td); });
+        tbl.appendChild(tr);
+      });
+      box.appendChild(tbl);
+      box.appendChild(el('label', 'muted', 'Verdict'));
+      var vrow = el('div', 'vrow');
+      cov.verdicts.forEach(function (v) { var b = el('button', 'btn' + (st.coverage.verdict === v ? ' on' : ''), v); b.type = 'button'; b.onclick = function () { st.coverage.verdict = st.coverage.verdict === v ? '' : v; save(); [].forEach.call(vrow.children, function (x) { x.classList.toggle('on', x.textContent === st.coverage.verdict); }); }; vrow.appendChild(b); });
+      box.appendChild(vrow);
+      [['logline', 'Logline, in your words', 2], ['synopsis', 'Synopsis', 3], ['strengths', 'What works', 3], ['weaknesses', 'What doesn\u2019t yet', 3], ['comments', 'Comments', 4]].forEach(function (f) {
+        box.appendChild(el('label', 'muted', f[1]));
+        var t = document.createElement('textarea'); t.rows = f[2]; t.value = st.coverage[f[0]] || ''; t.oninput = function () { st.coverage[f[0]] = t.value; save(); }; box.appendChild(t);
+      });
+    }
+
     $('#sd-send').onclick = function () {
-      if (!st.comments.length) { alert('Add a comment first: select words in the script, or click a line.'); return; }
+      if (!st.comments.length && !covFilled()) { alert('Add a comment first: select words in the script, or click a line.'); return; }
       if (!st.name.trim()) { var n = prompt('Your name, so the writer knows who the comments are from:', ''); if (n == null) return; st.name = n.trim(); nameIn.value = st.name; save(); }
       var out = { app: 'scriptdesk-review-comments', version: 1, docId: data.docId, docName: data.docName, project: data.project, reviewer: st.name || 'Reader', sent: new Date().toISOString(), comments: st.comments };
+      if (covFilled()) out.coverage = st.coverage;
       var blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -183,6 +211,10 @@ input, textarea { width: 100%; font: inherit; padding: 7px 9px; border: 1px soli
 .where { border: 0; background: none; padding: 0; font: italic 12px/1.35 "Courier Prime", monospace; color: #736c60; text-align: left; cursor: pointer; }
 .card .text { margin: 4px 0; white-space: pre-wrap; }
 .link { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; }
+#sd-cov { margin: 14px 0; padding-top: 10px; border-top: 1px solid var(--border); }
+#sd-cov textarea { margin-bottom: 6px; } #sd-cov label { display: block; margin-top: 6px; }
+table.cov { border-collapse: collapse; width: 100%; font-size: 11.5px; margin: 6px 0; } table.cov th { font-weight: 500; text-align: left; padding: 2px; } table.cov td { text-align: center; }
+.vrow { display: flex; gap: 6px; margin: 4px 0 8px; } .vrow .btn { flex: 1; height: 30px; padding: 0 6px; } .vrow .btn.on { background: #24211c; color: #fff; border-color: #24211c; }
 .sent { background: #e6f4ea; border: 1px solid #a7d7b5; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
 [hidden] { display: none !important; }
 @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } aside { position: static; height: auto; border-left: 0; border-top: 1px solid var(--border); } .paper { padding: 0.5in 0.4in; } }
@@ -213,6 +245,7 @@ ${STYLE}</style></head>
     <p class="muted">Select words in the script (or click a line) and press “Comment”. Your comments are kept in this browser until you send them.</p>
     <label class="muted">Your name</label>
     <input id="sd-name" placeholder="Your name">
+    <div id="sd-cov" hidden></div>
     <button class="btn primary" id="sd-send">Download comments for the writer</button>
     <p class="muted">Then send the downloaded file back to the writer (by e-mail, chat…).</p>
     <div class="sent" id="sd-sent" hidden>Downloaded. Send that file to the writer. You can keep commenting and download again.</div>

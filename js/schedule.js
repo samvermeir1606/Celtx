@@ -30,7 +30,7 @@
       d.days = Array.isArray(d.days) ? d.days : [];
       d.events = Array.isArray(d.events) ? d.events : [];
       d.done = d.done && typeof d.done === 'object' ? d.done : {};
-      d.callsheet = Object.assign({ company: '', contact: '', producer: '', director: '', location: '', weather: '', notes: '' }, d.callsheet || {});
+      d.callsheet = Object.assign({ company: '', contact: '', producer: '', director: '', location: '', weather: '', hospital: '', parking: '', notes: '' }, d.callsheet || {});
       d.settings = Object.assign({ maxPages: 5, skipWeekends: true, sort: 'script' }, d.settings || {});
       for (const x of d.days) { x.id = x.id || SD.uid(); x.scenes = Array.isArray(x.scenes) ? x.scenes : []; x.date = x.date || ''; x.call = x.call || ''; x.notes = x.notes || ''; }
       for (const e of d.events) { e.id = e.id || SD.uid(); e.title = e.title || ''; e.date = e.date || ''; }
@@ -208,6 +208,8 @@
               class: 'icon-btn', title: 'Day options', 'aria-label': 'Day options',
               onclick: (e) => U.popupMenu(e.currentTarget, [
                 { label: 'Print call sheet', run: () => U.printNodes('print-sched', [callSheet(d, x)], { title: d.name + ' - call sheet' }) },
+                { label: 'Call times…', run: () => callTimes(d, x) },
+                { label: '✉ Send call sheet…', run: () => sendCallSheet(d, x) },
                 { label: 'Insert a day after', run: () => addDay(d, x) },
                 { label: 'Move earlier', run: () => { if (i > 0) { d.days.splice(i, 1); d.days.splice(i - 1, 0, x); changed(); redraw(); } } },
                 { label: 'Move later', run: () => { if (i < d.days.length - 1) { d.days.splice(i, 1); d.days.splice(i + 1, 0, x); changed(); redraw(); } } },
@@ -344,7 +346,7 @@
     const f = (label, key, multi) => h('label', {}, h('span', { class: 'lbl' }, label), h(multi ? 'textarea' : 'input', { class: 'input', rows: 2, value: c[key] || '', oninput: (e) => { c[key] = e.target.value; U.markDirty(); } }));
     await U.modal({
       title: 'Production info (for call sheets)', wide: true,
-      body: h('div', { class: 'sb-grid2' }, f('Production company', 'company', true), f('Contact', 'contact', true), f('Producer', 'producer'), f('Director', 'director'), f('Base / location address', 'location', true), f('Weather', 'weather', true), h('div', { style: 'grid-column:1/-1' }, f('General notes', 'notes', true))),
+      body: h('div', { class: 'sb-grid2' }, f('Production company', 'company', true), f('Contact', 'contact', true), f('Producer', 'producer'), f('Director', 'director'), f('Base / location address', 'location', true), f('Weather', 'weather', true), f('Nearest hospital (A&E)', 'hospital', true), f('Parking & directions', 'parking', true), h('div', { style: 'grid-column:1/-1' }, f('General notes', 'notes', true))),
       buttons: [{ label: 'Done', value: true, primary: true }],
     });
   }
@@ -468,6 +470,12 @@
     const states = scenes.flatMap((s) => [...new Set([...(s.scene.el.items || []), ...s.chars.flatMap((n) => { const ch = charItem(n); return ch ? SD.wornIn(project, ch.id, s.id).map((w) => w.id) : []; })])].map((id) => catalog.find((it) => it.id === id)).filter((it) => it && SD.itemStates(it).length).map((it) => ({ s, it, at: SD.stateAt(project, it, s.id) })).filter((x) => x.at));
     const noteOf = (it) => { const f = it.fields; return [f.extraType, f.risk ? 'risk ' + f.risk.toLowerCase() : '', f.handler ? 'handler ' + f.handler : '', f.armourer ? 'armourer ' + f.armourer : '', f.coordinator ? 'coordinator ' + f.coordinator : '', f.safety || f.notes || f.see || ''].filter(Boolean).join(' · '); };
     const ml = (t) => String(t || '').split('\n').map((l) => h('div', {}, l));
+    const calls = x.calls || {}, crewCalls = x.crewCalls || {};
+    // the day's locations, and the sun at the first one with a map position
+    const locs = catalog.filter((it) => it.category === 'location' && scenes.some((s) => SD.locationMatches && SD.locationMatches(s.location, it.name)));
+    const geo = locs.find((it) => it.fields.lat !== '' && it.fields.lat != null && !isNaN(parseFloat(it.fields.lat)) && !isNaN(parseFloat(it.fields.lng)));
+    const hm = (t) => (t ? t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—');
+    const sun = x.date && geo && SD.shots && SD.shots.sunDay ? SD.shots.sunDay(new Date(x.date + 'T12:00'), parseFloat(geo.fields.lat), parseFloat(geo.fields.lng)) : null;
     return h('div', { class: 'callsheet' },
       h('div', { class: 'cs-top' },
         h('div', {}, h('div', { class: 'cs-kicker' }, 'Call sheet'), h('h1', {}, project.title || d.name), c.company ? h('div', { class: 'cs-small' }, ml(c.company)) : null),
@@ -477,13 +485,18 @@
         c.director ? h('div', {}, h('b', {}, 'Director: '), c.director) : null,
         c.contact ? h('div', {}, h('b', {}, 'Contact: '), ml(c.contact)) : null,
         c.location ? h('div', {}, h('b', {}, 'Base: '), ml(c.location)) : null,
-        c.weather ? h('div', {}, h('b', {}, 'Weather: '), ml(c.weather)) : null),
+        c.weather ? h('div', {}, h('b', {}, 'Weather: '), ml(c.weather)) : null,
+        sun ? h('div', {}, h('b', {}, 'Sun: '), `rises ${hm(sun.rise)}, sets ${hm(sun.set)}` + (sun.goldenStarts ? ` · golden hour from ${hm(sun.goldenStarts)}` : '')) : null,
+        c.hospital ? h('div', {}, h('b', {}, 'Nearest hospital: '), ml(c.hospital)) : null,
+        c.parking ? h('div', {}, h('b', {}, 'Parking: '), ml(c.parking)) : null),
+      locs.length ? [h('h2', {}, 'Locations'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Location', 'Address', 'Contact on site'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, locs.map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, ml(it.fields.address)), h('td', {}, [it.fields.contactName, it.fields.cell || it.fields.phone].filter(Boolean).join(' · '))))))] : null,
       h('h2', {}, 'Scenes'),
       h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Sc', 'Set', 'D/N', 'Pages', 'Cast', 'Synopsis'].map((t) => h('th', {}, t)))),
         h('tbody', {}, scenes.map((s) => h('tr', {}, h('td', {}, s.number), h('td', {}, `${(s.setting || '').replace(/\.$/, '')} ${s.location}`), h('td', {}, s.time), h('td', {}, SD.eighths(s.lines)), h('td', {}, s.castIds.join(', ')), h('td', {}, s.synopsis))))),
       h('h2', {}, 'Cast'),
-      chars.length ? h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['#', 'Character', 'Actor', 'Costume'].map((t) => h('th', {}, t)))),
-        h('tbody', {}, chars.sort((a, b) => (order.get(a) || 99) - (order.get(b) || 99)).map((n) => h('tr', {}, h('td', {}, order.get(n) || ''), h('td', {}, n), h('td', {}, actorOf(n)), h('td', {}, costumesOf(n)))))) : h('p', {}, 'No speaking parts.'),
+      chars.length ? h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['#', 'Character', 'Actor', 'Pick-up', 'Make-up', 'On set', 'Costume'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, chars.sort((a, b) => (order.get(a) || 99) - (order.get(b) || 99)).map((n) => { const t = calls[n] || {}; return h('tr', {}, h('td', {}, order.get(n) || ''), h('td', {}, n), h('td', {}, actorOf(n)), h('td', {}, t.pickup || ''), h('td', {}, t.mu || ''), h('td', {}, h('b', {}, t.set || x.call || '')), h('td', {}, costumesOf(n))); }))) : h('p', {}, 'No speaking parts.'),
       extras.length ? [h('h2', {}, 'Extras'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Extras', 'Scenes', 'How many', 'Look'].map((t) => h('th', {}, t)))),
         h('tbody', {}, extras.map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, sceneNos(it)), h('td', {}, Math.max(...scenes.filter((s) => (s.scene.el.items || []).includes(it.id)).map((s) => SD.extrasIn(it, s.id)))), h('td', {}, it.fields.look || '')))))] : null,
       special.length ? [h('h2', {}, 'Stunts, effects, weapons, animals & vehicles'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Item', 'Kind', 'Scenes', 'Notes'].map((t) => h('th', {}, t)))),
@@ -500,9 +513,64 @@
       })(),
       states.length ? [h('h2', {}, 'Continuity'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Sc', 'Item', 'State'].map((t) => h('th', {}, t)))),
         h('tbody', {}, states.map(({ s, it, at }) => h('tr', {}, h('td', {}, s.number), h('td', {}, it.name), h('td', {}, (at.state.label || '') + (at.state.note ? ' — ' + at.state.note : ''))))))] : null,
-      crew.length ? [h('h2', {}, 'Crew'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Name', 'Department', 'Position', 'Phone'].map((t) => h('th', {}, t)))),
-        h('tbody', {}, crew.sort((a, b) => (a.fields.department || '').localeCompare(b.fields.department || '')).map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, it.fields.department || ''), h('td', {}, it.fields.position || ''), h('td', {}, it.fields.cell || it.fields.phone || '')))))] : null,
+      crew.length ? [h('h2', {}, 'Crew'), h('table', { class: 'cs-table' }, h('thead', {}, h('tr', {}, ['Name', 'Department', 'Position', 'Call', 'Phone'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, crew.sort((a, b) => (a.fields.department || '').localeCompare(b.fields.department || '')).map((it) => h('tr', {}, h('td', {}, it.name), h('td', {}, it.fields.department || ''), h('td', {}, it.fields.position || ''), h('td', {}, h('b', {}, crewCalls[it.id] || x.call || '')), h('td', {}, it.fields.cell || it.fields.phone || '')))))] : null,
       x.notes || c.notes ? [h('h2', {}, 'Notes'), x.notes ? h('p', {}, x.notes) : null, c.notes ? h('div', {}, ml(c.notes)) : null] : null);
+  }
+
+  // ---------- call times per person ----------
+  async function callTimes(d, x) {
+    const U = SD.ui;
+    const { h, project } = U;
+    const info = sceneInfo(d);
+    const scenes = x.scenes.map((id) => info.get(id)).filter(Boolean);
+    const chars = [...new Set(scenes.flatMap((s) => s.chars))];
+    const crew = project.catalog.filter((it) => it.category === 'crew' && SD.crewOnDay(it, x.id));
+    x.calls = x.calls && typeof x.calls === 'object' ? x.calls : {};
+    x.crewCalls = x.crewCalls && typeof x.crewCalls === 'object' ? x.crewCalls : {};
+    const time = (get, set) => h('input', { class: 'input', type: 'time', value: get() || '', oninput: (e) => { set(e.target.value); U.markDirty(); } });
+    const actorOf = (n) => { const a = SD.pp ? SD.pp.actorOf(project, n) : null; return a ? a.name : ''; };
+    await U.modal({ title: 'Call times — day ' + (d.days.indexOf(x) + 1), wide: true, body: h('div', { class: 'ct-times' },
+      h('p', { class: 'muted small' }, `Everyone is called at ${x.call || 'the day’s call time'} unless you give them their own time. Pick-up is when the car collects them; make-up is when they start in the make-up chair.`),
+      chars.length ? h('table', { class: 'report' }, h('thead', {}, h('tr', {}, ['Cast', 'Pick-up', 'Make-up', 'On set'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, chars.map((n) => { const t = () => (x.calls[n] = x.calls[n] || {}); return h('tr', {}, h('td', {}, h('b', {}, n), actorOf(n) ? h('div', { class: 'muted small' }, actorOf(n)) : null), h('td', {}, time(() => (x.calls[n] || {}).pickup, (v) => { t().pickup = v; })), h('td', {}, time(() => (x.calls[n] || {}).mu, (v) => { t().mu = v; })), h('td', {}, time(() => (x.calls[n] || {}).set, (v) => { t().set = v; }))); }))) : h('p', {}, 'No cast on this day.'),
+      crew.length ? h('table', { class: 'report' }, h('thead', {}, h('tr', {}, ['Crew', 'Call'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, crew.map((it) => h('tr', {}, h('td', {}, h('b', {}, it.name), h('div', { class: 'muted small' }, it.fields.position || it.fields.department || '')), h('td', {}, time(() => x.crewCalls[it.id], (v) => { x.crewCalls[it.id] = v; })))))) : null),
+      buttons: [{ label: 'Done', value: true, primary: true }] });
+  }
+
+  // ---------- send the call sheet: a web page to attach, and an email to everyone on the day ----------
+  const CS_CSS = `body{margin:0;background:#f4f2ee;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111}.callsheet{max-width:900px;margin:0 auto;background:#fff;padding:22px 26px 40px}
+.callsheet h1{font-size:24px;margin:2px 0}.cs-top{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:10px;margin-bottom:10px}
+.cs-kicker{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#555}.cs-day{text-align:right}.cs-big{font-size:20px;font-weight:800}.cs-call{font-size:17px;margin-top:4px}
+.cs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 20px;margin-bottom:8px}.callsheet h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid #999;margin:18px 0 6px}
+.cs-wrap{overflow-x:auto}.cs-table{width:100%;border-collapse:collapse}.cs-table th,.cs-table td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}.cs-small{font-size:12px;color:#555}
+@media (max-width:600px){.callsheet{padding:14px}.cs-day{text-align:left}.cs-table{font-size:12.5px}}@media print{body{background:#fff}.callsheet{padding:0}}`;
+  async function sendCallSheet(d, x) {
+    const U = SD.ui;
+    const { h, project, download, safeName, toast } = U;
+    const i = d.days.indexOf(x);
+    const node = callSheet(d, x);
+    node.querySelectorAll('table').forEach((t) => { const w = document.createElement('div'); w.className = 'cs-wrap'; t.replaceWith(w); w.append(t); });
+    const title = [project.title || d.name, 'Day ' + (i + 1), x.date ? nice(x.date, { weekday: 'short', day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' — ');
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call sheet — ${title.replace(/</g, '&lt;')}</title><style>${CS_CSS}</style></head><body>${node.outerHTML}</body></html>`;
+    const file = safeName('Call sheet - ' + title) + '.html';
+    const people = SD.pp ? SD.pp.contactsFor(project, x.id) : [];
+    const emails = [...new Set(people.map((p) => p.email).filter(Boolean))];
+    const missing = people.filter((p) => !p.email).map((p) => p.name);
+    const info = sceneInfo(d);
+    const sc = x.scenes.map((id) => info.get(id)).filter(Boolean);
+    const body = [`Hi all,`, '', `Here is the call sheet for ${title}.`, `Call time: ${x.call || 'see the call sheet'}`, d.callsheet.location ? 'Base: ' + d.callsheet.location.replace(/\n/g, ', ') : '', `Scenes: ${sc.map((s) => s.number).join(', ')}`, '', 'The call sheet is attached: open it in any browser, also on your phone.', '', 'See you there!'].filter((l, k, a) => l !== '' || a[k - 1] !== '').join('\n');
+    const mail = 'mailto:?bcc=' + emails.map(encodeURIComponent).join(',') + '&subject=' + encodeURIComponent('Call sheet: ' + title) + '&body=' + encodeURIComponent(body);
+    await U.modal({ title: 'Send the call sheet', body: h('div', { class: 'print-opts' },
+      h('p', {}, '1. Download the call sheet as a web page. It opens in any browser, also on a phone.'),
+      h('button', { class: 'btn', onclick: () => { download(file, html, 'text/html'); toast('Call sheet downloaded.'); } }, '⬇ Download ' + file),
+      h('p', {}, `2. Write the email: ${emails.length} ${emails.length === 1 ? 'person on this day has' : 'people on this day have'} an email address (in BCC, so they don’t see each other’s). Attach the file you downloaded.`),
+      emails.length ? h('a', { class: 'btn', href: mail }, '✉ Open the email') : h('p', { class: 'muted small' }, 'Nobody needed on this day has an email address yet. Add them to the actors and crew in the Master Catalog.'),
+      emails.length ? h('button', { class: 'btn ghost small', onclick: async () => { try { await navigator.clipboard.writeText(emails.join(', ')); toast('Addresses copied.'); } catch (e) { toast('Could not copy.'); } } }, 'Copy the addresses') : null,
+      missing.length ? h('p', { class: 'muted small' }, 'No email address for: ' + missing.join(', ') + '.') : null,
+      h('p', { class: 'muted small' }, 'Who is on this day: the cast in its scenes, crew booked for it, and the contacts of its locations.')),
+      buttons: [{ label: 'Done', value: true, primary: true }] });
   }
 
   // ---------- .ics ----------
