@@ -162,10 +162,11 @@
   };
 
   // ---------------------------------------------------------------------
-  // 2. the frame composer: simple figures in a frame, for people who can't draw
+  // 2. the frame composer: posable figures in a frame, for people who can't draw
   // ---------------------------------------------------------------------
   const PALETTE = ['#2f6fd6', '#d64541', '#2f9e66', '#8e44ad', '#e8a33d', '#4b5563'];
   const frameSize = (ratio) => (ratio >= 1 ? { W: 1600, H: Math.round(1600 / ratio) } : { W: Math.round(1600 * ratio), H: 1600 });
+  const FIG = () => SD.figures;
 
   // a starting composition for a shot size and the people in it
   S.defaultCompose = (size, names) => {
@@ -174,7 +175,7 @@
     const hh = 1 / heads; // head height, as a part of the frame height
     const wide = heads > 8;
     const items = [];
-    const P = (name, x, face, extra) => items.push(Object.assign({ id: SD.uid(), kind: 'person', name, x, face, h: hh, y: wide ? 0.86 - 8 * hh : 0.1, color: PALETTE[items.length % PALETTE.length] }, extra || {}));
+    const P = (name, x, face, extra) => items.push(Object.assign({ id: SD.uid(), kind: 'person', name, x, face, h: hh, y: wide ? 0.86 - 8 * hh : 0.1, color: PALETTE[items.length % PALETTE.length], expr: 'neutral' }, extra || {}));
     const [A, B] = names;
     if (size === 'INS') items.push({ id: SD.uid(), kind: 'box', name: 'detail', x: 0.5, y: 0.5, w: 0.34, hgt: 0.4, color: '#c9a77c' });
     else if (size === 'POV') { if (B || A) P(B || A, 0.5, 'front', { h: hh * 0.8, y: 0.2 }); }
@@ -187,58 +188,92 @@
       names.slice(2, 4).forEach((n, i) => P(n, 0.2 + i * 0.6, 'front', { h: hh * 0.9 }));
     } else P(A || 'A', 0.6, names.length ? 'left' : 'front');
     if (size === 'ECU') items.forEach((p) => { p.h = 1.5; p.y = -0.45; p.x = 0.5; p.face = 'front'; });
+    for (const p of items) if (p.kind === 'person') p.pose = FIG().preset('stand', p.face);
     return { size, items, horizon: 0.5, grid: true };
   };
 
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // one figure, drawn around its head top (0,0); u is the height of the head in pixels
-  function personSVG(p, W, H, sel, labels) {
-    const u = p.h * H, x = p.x * W, y = p.y * H;
+  function personSVG(p, W, H, sel, labels, hr) {
+    const r = FIG().render(p, W, H, { handles: sel, id: esc(p.id), hr });
     const c = p.color || '#2f6fd6';
-    const side = p.face === 'left' || p.face === 'right';
-    const flip = p.face === 'left' ? -1 : 1;
-    const sw = side ? 0.7 : 1.05; // half shoulder width, in heads
-    const hw = side ? 0.5 : 0.7; // half hip width
-    const parts = [];
-    // legs and body
-    parts.push(`<path d="M${-hw * 0.9 * u},${3.55 * u} L${-hw * 0.75 * u},${7.9 * u} L${-0.12 * u},${7.9 * u} L0,${4.2 * u} L${0.12 * u},${7.9 * u} L${hw * 0.75 * u},${7.9 * u} L${hw * 0.9 * u},${3.55 * u} Z" fill="${c}" fill-opacity="0.85"/>`);
-    parts.push(`<path d="M${-sw * u},${1.45 * u} Q${-sw * u},${1.15 * u} ${-0.3 * u},${1.08 * u} L${0.3 * u},${1.08 * u} Q${sw * u},${1.15 * u} ${sw * u},${1.45 * u} L${hw * u},${3.7 * u} L${-hw * u},${3.7 * u} Z" fill="${c}"/>`);
-    // arms
-    if (!side) parts.push(`<path d="M${-sw * u},${1.5 * u} L${-(sw + 0.18) * u},${3.6 * u} L${-(sw - 0.12) * u},${3.65 * u} L${-(sw - 0.25) * u},${1.9 * u} Z M${sw * u},${1.5 * u} L${(sw + 0.18) * u},${3.6 * u} L${(sw - 0.12) * u},${3.65 * u} L${(sw - 0.25) * u},${1.9 * u} Z" fill="${c}" fill-opacity="0.92"/>`);
-    else parts.push(`<path d="M${-0.15 * u},${1.4 * u} L${0.25 * flip * u},${3.5 * u} L${0.02 * flip * u},${3.6 * u} L${-0.3 * flip * u},${1.6 * u} Z" fill="${c}" fill-opacity="0.75"/>`);
-    // neck and head
-    parts.push(`<rect x="${-0.16 * u}" y="${0.85 * u}" width="${0.32 * u}" height="${0.35 * u}" fill="${c}" fill-opacity="0.9"/>`);
-    const skin = p.face === 'back' ? c : '#f1d3bd';
-    parts.push(`<ellipse cx="0" cy="${0.5 * u}" rx="${0.39 * u}" ry="${0.5 * u}" fill="${skin}" stroke="${c}" stroke-width="${Math.max(2, 0.05 * u)}"/>`);
-    if (p.face === 'front') parts.push(`<circle cx="${-0.14 * u}" cy="${0.46 * u}" r="${0.04 * u}" fill="#333"/><circle cx="${0.14 * u}" cy="${0.46 * u}" r="${0.04 * u}" fill="#333"/><path d="M${-0.1 * u},${0.72 * u} Q0,${0.78 * u} ${0.1 * u},${0.72 * u}" fill="none" stroke="#333" stroke-width="${Math.max(1, 0.025 * u)}"/>`);
-    if (side) parts.push(`<path d="M${0.36 * flip * u},${0.42 * u} L${0.5 * flip * u},${0.56 * u} L${0.36 * flip * u},${0.62 * u} Z" fill="${skin}" stroke="${c}" stroke-width="${Math.max(1.5, 0.04 * u)}"/><circle cx="${0.2 * flip * u}" cy="${0.44 * u}" r="${0.04 * u}" fill="#333"/>`);
-    // hair
-    parts.push(`<path d="M${-0.39 * u},${0.45 * u} Q${-0.42 * u},${-0.02 * u} 0,${0} Q${0.42 * u},${-0.02 * u} ${0.39 * u},${0.45 * u} Q${p.face === 'back' ? 0 : 0.2 * flip * u},${0.12 * u} ${-0.39 * u},${0.45 * u} Z" fill="#3b2f2a" fill-opacity="${p.face === 'back' ? 0.85 : 0.75}"/>`);
-    const label = labels && p.name ? `<text x="${x}" y="${Math.max(28, y - 12)}" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="${Math.max(22, Math.min(44, u * 0.32))}" fill="${c}" stroke="#fff" stroke-width="5" paint-order="stroke">${esc(p.name)}</text>` : '';
-    const ring = sel ? `<rect x="${x - (sw + 0.3) * u}" y="${y - 0.15 * u}" width="${2 * (sw + 0.3) * u}" height="${8.2 * u}" fill="none" stroke="#0d74ce" stroke-width="4" stroke-dasharray="12 8"/>` : '';
-    return `<g data-item="${esc(p.id)}" style="cursor:move"><g transform="translate(${x} ${y})">${parts.join('')}</g>${ring}${label}</g>`;
+    const fs = Math.max(22, Math.min(44, p.h * H * 0.32));
+    const label = labels && p.name ? `<text x="${r.top[0]}" y="${Math.max(28, r.top[1] - 12)}" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="${fs}" fill="${c}" stroke="#fff" stroke-width="5" paint-order="stroke">${esc(p.name)}</text>` : '';
+    const [x0, y0, x1, y1] = r.box;
+    const ring = sel ? `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="none" stroke="#0d74ce" stroke-width="4" stroke-dasharray="12 8"/>` : '';
+    return { body: `<g data-item="${esc(p.id)}" style="cursor:move">${r.svg}${ring}${label}</g>`, handles: r.handles };
   }
   function boxSVG(b, W, H, sel, labels) {
     const w = b.w * W, hh = b.hgt * H, x = b.x * W - w / 2, y = b.y * H - hh / 2;
     return `<g data-item="${esc(b.id)}" style="cursor:move"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="10" fill="${b.color || '#c9a77c'}" fill-opacity="0.8" stroke="#6b5030" stroke-width="4"/>${labels && b.name ? `<text x="${x + w / 2}" y="${y + hh / 2}" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="34" fill="#3b2a14">${esc(b.name)}</text>` : ''}${sel ? `<rect x="${x - 8}" y="${y - 8}" width="${w + 16}" height="${hh + 16}" fill="none" stroke="#0d74ce" stroke-width="4" stroke-dasharray="12 8"/>` : ''}</g>`;
   }
-  function arrowSVG(a, W, H, sel) {
+  function arrowSVG(a, W, H, sel, hr) {
+    const R = hr || 16;
     const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H;
     const ang = Math.atan2(y2 - y1, x2 - x1), L = 38;
     const p = (da) => `${x2 - L * Math.cos(ang + da)},${y2 - L * Math.sin(ang + da)}`;
-    const handles = sel ? `<circle data-end="1" data-item="${esc(a.id)}" cx="${x1}" cy="${y1}" r="16" fill="#fff" stroke="#0d74ce" stroke-width="4" style="cursor:grab"/><circle data-end="2" data-item="${esc(a.id)}" cx="${x2}" cy="${y2}" r="16" fill="#fff" stroke="#0d74ce" stroke-width="4" style="cursor:grab"/>` : '';
+    const handles = sel ? `<circle data-end="1" data-item="${esc(a.id)}" cx="${x1}" cy="${y1}" r="${R}" fill="#fff" stroke="#0d74ce" stroke-width="4" style="cursor:grab"/><circle data-end="2" data-item="${esc(a.id)}" cx="${x2}" cy="${y2}" r="${R}" fill="#fff" stroke="#0d74ce" stroke-width="4" style="cursor:grab"/>` : '';
     return `<g data-item="${esc(a.id)}" style="cursor:move"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="40"/><line x1="${x1}" y1="${y1}" x2="${x2 - Math.cos(ang) * 20}" y2="${y2 - Math.sin(ang) * 20}" stroke="${a.color || '#d64541'}" stroke-width="10" stroke-dasharray="26 16" stroke-linecap="round"/><path d="M${x2},${y2} L${p(0.42)} L${p(-0.42)} Z" fill="${a.color || '#d64541'}"/></g>${handles}`;
   }
+  // the middle of an item, in pixels (for movement trails)
+  const centreOf = (it, W, H) => {
+    if (it.kind === 'person') { const b = FIG().render(it, W, H).box; return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
+    if (it.kind === 'box') return [it.x * W, it.y * H];
+    return [((it.x1 + it.x2) / 2) * W, ((it.y1 + it.y2) / 2) * H];
+  };
+  function itemsSVG(items, W, H, opts) {
+    // far people first, so closer (bigger) ones stand in front
+    const sorted = items.slice().sort((a, b) => (a.kind === 'person' ? a.h : 0.2) - (b.kind === 'person' ? b.h : 0.2));
+    let handles = '';
+    const body = sorted.map((it) => {
+      const sel = opts.sel === it.id;
+      if (it.kind === 'person') { const r = personSVG(it, W, H, sel, opts.labels !== false, opts.hr); handles += r.handles; return r.body; }
+      return it.kind === 'box' ? boxSVG(it, W, H, sel, opts.labels !== false) : arrowSVG(it, W, H, sel, opts.hr);
+    }).join('');
+    return { body, handles };
+  }
+  // c: the composition; opts.items: what to draw (default: the start), opts.ghost: drawn faintly behind,
+  // opts.trails: [from items, to items] for dashed movement arrows
   S.composeSVG = (c, ratio, opts = {}) => {
     const { W, H } = frameSize(ratio);
     const bg = opts.transparent ? '' : `<rect width="${W}" height="${H}" fill="#eef1f4"/><rect y="${c.horizon * H}" width="${W}" height="${H - c.horizon * H}" fill="#dfe3e8"/><line x1="0" y1="${c.horizon * H}" x2="${W}" y2="${c.horizon * H}" stroke="#b9c0c8" stroke-width="3"/>`;
     const photo = opts.photo ? `<image href="${esc(opts.photo)}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>` : '';
     const grid = opts.grid ? `<g stroke="#0d74ce" stroke-opacity="0.45" stroke-width="2"><line x1="${W / 3}" y1="0" x2="${W / 3}" y2="${H}"/><line x1="${(2 * W) / 3}" y1="0" x2="${(2 * W) / 3}" y2="${H}"/><line x1="0" y1="${H / 3}" x2="${W}" y2="${H / 3}"/><line x1="0" y1="${(2 * H) / 3}" x2="${W}" y2="${(2 * H) / 3}"/></g><rect x="${W * 0.05}" y="${H * 0.05}" width="${W * 0.9}" height="${H * 0.9}" fill="none" stroke="#d64541" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="10 8"/>` : '';
-    // far people first, so closer (bigger) ones stand in front
-    const items = c.items.slice().sort((a, b) => (a.kind === 'person' ? a.h : 0.2) - (b.kind === 'person' ? b.h : 0.2));
-    const body = items.map((it) => (it.kind === 'person' ? personSVG(it, W, H, opts.sel === it.id, opts.labels !== false) : it.kind === 'box' ? boxSVG(it, W, H, opts.sel === it.id, opts.labels !== false) : arrowSVG(it, W, H, opts.sel === it.id))).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${bg}${photo}${body}${grid}</svg>`;
+    const ghost = opts.ghost ? `<g opacity="0.3" pointer-events="none">${itemsSVG(opts.ghost, W, H, { labels: false }).body}</g>` : '';
+    let trails = '';
+    if (opts.trails) {
+      const [from, to] = opts.trails;
+      for (const a of from) {
+        const b = to.find((x) => x.id === a.id);
+        if (!b) continue;
+        const p = centreOf(a, W, H), q = centreOf(b, W, H);
+        const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (d < W * 0.03) continue;
+        const ang = Math.atan2(q[1] - p[1], q[0] - p[0]), L = 30;
+        const tip = (da) => `${q[0] - L * Math.cos(ang + da)},${q[1] - L * Math.sin(ang + da)}`;
+        const col = a.color || '#d64541';
+        trails += `<g pointer-events="none"><line x1="${p[0]}" y1="${p[1]}" x2="${q[0] - Math.cos(ang) * 16}" y2="${q[1] - Math.sin(ang) * 16}" stroke="${col}" stroke-width="7" stroke-dasharray="18 12" stroke-linecap="round" stroke-opacity="0.85"/><path d="M${q[0]},${q[1]} L${tip(0.45)} L${tip(-0.45)} Z" fill="${col}"/></g>`;
+      }
+    }
+    const main = itemsSVG(opts.items || c.items, W, H, opts);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${bg}${photo}${ghost}${main.body}${trails}${grid}${main.handles}</svg>`;
   };
+  // the composition partway through the shot (t from 0 to 1), when it has an end
+  S.composeAt = (c, t) => {
+    if (!c.end) return c.items;
+    const e = Math.max(0, Math.min(1, t));
+    const k = e * e * (3 - 2 * e); // ease in and out
+    return c.items.map((a) => {
+      const b = c.end.find((x) => x.id === a.id);
+      if (!b) return a;
+      const o = Object.assign({}, k < 0.5 ? a : b);
+      for (const f of ['x', 'y', 'h', 'w', 'hgt', 'x1', 'y1', 'x2', 'y2']) if (typeof a[f] === 'number' && typeof b[f] === 'number') o[f] = a[f] + (b[f] - a[f]) * k;
+      if (a.kind === 'person') o.pose = FIG().lerpPose(a.pose || FIG().preset('stand', a.face), b.pose || FIG().preset('stand', b.face), k);
+      return o;
+    });
+  };
+  S.isAnimated = (shot) => !!(shot && shot.compose && shot.compose.end && shot.composed);
+  // the moving figures of a shot as SVG, at a moment of the shot
+  S.animFrameSVG = (shot, ratio, t) => S.composeSVG(shot.compose, ratio, { items: S.composeAt(shot.compose, t), transparent: !!shot.image, labels: true });
   S.svgToPng = async (svg, W, H, maxW = 1280) => {
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
@@ -251,10 +286,18 @@
       return cv.toDataURL('image/png');
     } finally { URL.revokeObjectURL(url); }
   };
+  S.svgToImage = (svg) => new Promise((res) => {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    im.src = url;
+  });
 
   // ctx: { no, names: [people in the scene], changed(), sync(field) }
   S.compose = async (d, shot, ctx) => {
     const { h, modal } = U();
+    const F = FIG();
     const ratio = SD.FRAME_RATIOS[d.ratio] || 16 / 9;
     const { W, H } = frameSize(ratio);
     const people = ctx.names || [];
@@ -262,17 +305,59 @@
     const inCaption = people.filter((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(shot.caption || ''));
     const pick = (inCaption.length ? inCaption.concat(people.filter((n) => !inCaption.includes(n))) : people).slice(0, 4);
     let c = shot.compose ? JSON.parse(JSON.stringify(shot.compose)) : S.defaultCompose(shot.shotType || 'MS', shot.shotType === 'OTS' || shot.shotType === '2S' ? pick : pick.slice(0, inCaption.length > 1 ? inCaption.length : 1));
+    for (const list of [c.items, c.end || []]) for (const p of list) if (p.kind === 'person' && !p.pose) p.pose = F.preset('stand', p.face);
     let sel = null;
+    let phase = 'start'; // or 'end': where everyone is when the shot ends
+    let playing = 0;
     let showPhoto = !!shot.image;
+    const secs = +shot.duration || 3;
     const stage = h('div', { class: 'fc-stage', style: `aspect-ratio:${W}/${H}` });
     const side = h('div', { class: 'fc-side' });
-    const sizeSel = h('select', { class: 'select', title: 'Shot size', onchange: () => { c = Object.assign(S.defaultCompose(sizeSel.value, c.items.filter((x) => x.kind === 'person').map((x) => x.name).filter(Boolean)), { grid: c.grid, horizon: c.horizon }); sel = null; draw(); } },
+    const top = h('div', { class: 'fc-top' });
+    const list = () => (phase === 'end' && c.end ? c.end : c.items);
+    const both = () => [c.items].concat(c.end ? [c.end] : []);
+    const sizeSel = h('select', { class: 'select', title: 'Shot size', onchange: () => { c = Object.assign(S.defaultCompose(sizeSel.value, c.items.filter((x) => x.kind === 'person').map((x) => x.name).filter(Boolean)), { grid: c.grid, horizon: c.horizon }); sel = null; phase = 'start'; draw(); } },
       ['ECU', 'CU', 'MCU', 'MS', 'MWS', 'FS', 'WS', 'VWS', 'EWS', 'OTS', '2S', 'POV', 'INS'].map((k) => h('option', { value: k, selected: k === c.size }, k + ' · ' + SD.shotTypeLabel(k))));
-    const draw = () => {
-      stage.innerHTML = S.composeSVG(c, ratio, { sel, grid: c.grid, photo: showPhoto ? shot.image : '', transparent: showPhoto && !!shot.image });
-      drawSide();
+    // handles the same size on screen however big the frame is: bigger for fingers
+    const handleR = () => ((matchMedia('(pointer: coarse)').matches ? 15 : 9) * W) / (stage.clientWidth || 700);
+    const svgNow = () => S.composeSVG(c, ratio, { hr: handleR(), items: list(), ghost: phase === 'end' ? c.items : null, trails: phase === 'end' ? [c.items, c.end] : null, sel, grid: c.grid, photo: showPhoto ? shot.image : '', transparent: showPhoto && !!shot.image });
+    const paint = () => { stage.innerHTML = svgNow(); };
+    const draw = () => { paint(); drawTop(); drawSide(); };
+    const it = () => list().find((x) => x.id === sel);
+    // a change to one item: the name and colour are the same at the start and the end
+    const same = (x, fields) => { for (const l of both()) { const y = l.find((k) => k.id === x.id); if (y && y !== x) for (const f of fields) y[f] = JSON.parse(JSON.stringify(x[f] == null ? null : x[f])); } };
+    const addItem = (x) => { c.items.push(x); if (c.end) c.end.push(JSON.parse(JSON.stringify(x))); sel = x.id; draw(); };
+    const removeItem = (x) => { c.items = c.items.filter((k) => k.id !== x.id); if (c.end) c.end = c.end.filter((k) => k.id !== x.id); sel = null; draw(); };
+    // preview the movement in the frame
+    const preview = () => {
+      if (playing) { playing = 0; draw(); return; }
+      const t0 = performance.now();
+      playing = 1;
+      sel = null;
+      drawTop();
+      const step = () => {
+        if (!playing) return;
+        const t = (performance.now() - t0) / (secs * 1000);
+        stage.innerHTML = S.composeSVG(c, ratio, { items: S.composeAt(c, Math.min(1, t)), grid: false, photo: showPhoto ? shot.image : '', transparent: showPhoto && !!shot.image });
+        if (t < 1.25) requestAnimationFrame(step); else { playing = 0; draw(); }
+      };
+      requestAnimationFrame(step);
     };
-    const it = () => c.items.find((x) => x.id === sel);
+    const drawTop = () => {
+      top.replaceChildren(...[
+        h('div', { class: 'seg' },
+          h('button', { class: 'btn small' + (phase === 'start' ? ' primary' : ''), onclick: () => { phase = 'start'; playing = 0; draw(); } }, 'Start of shot'),
+          h('button', { class: 'btn small' + (phase === 'end' ? ' primary' : ''), title: 'Where everyone is when the shot ends. The animatic moves them from the start to here.', onclick: () => { if (!c.end) c.end = JSON.parse(JSON.stringify(c.items)); phase = 'end'; playing = 0; draw(); } }, c.end ? 'End of shot ●' : 'End of shot…')),
+        c.end ? h('button', { class: 'btn small', onclick: preview }, playing ? '⏹ Stop' : `▶ Preview (${secs} s)`) : null,
+        c.end ? h('button', { class: 'btn ghost small', title: 'Keep only the start: no movement in this shot', onclick: () => { c.end = null; phase = 'start'; playing = 0; draw(); } }, 'No movement') : null,
+        h('span', { class: 'muted small fc-hint' }, phase === 'end' ? 'Move and pose them where they end up. The faint figures show the start.' : c.end ? 'This shot moves: the animatic goes from the start to the end.' : 'Want movement? Pose the start, then set the end of the shot.'),
+      ].filter(Boolean));
+    };
+    const poseGrid = (x) => h('div', { class: 'fc-poses' }, F.POSES.map((ps) => {
+      const b = h('button', { class: 'fc-pose' + (x.pose && x.pose.preset === ps.id ? ' on' : ''), title: ps.label, 'aria-label': ps.label, onclick: () => { x.pose = F.preset(ps.id, x.face); draw(); } });
+      b.innerHTML = F.thumb(ps.id, x.face === 'front' || x.face === 'back' ? 'front' : 'right', x.color) + `<span>${esc(ps.label)}</span>`;
+      return b;
+    }));
     const drawSide = () => {
       const x = it();
       const kids = [];
@@ -280,63 +365,76 @@
         h('p', { class: 'muted small' }, 'Changing the size sets the people up again for it.'),
         h('div', { class: 'row-gap' },
           h('button', { class: 'btn small', onclick: () => addPerson() }, '+ Person'),
-          h('button', { class: 'btn small', onclick: () => { const b = { id: SD.uid(), kind: 'box', name: 'object', x: 0.5, y: 0.7, w: 0.18, hgt: 0.16, color: '#c9a77c' }; c.items.push(b); sel = b.id; draw(); } }, '+ Object'),
-          h('button', { class: 'btn small', title: 'Where someone or the camera moves', onclick: () => { const a = { id: SD.uid(), kind: 'arrow', x1: 0.3, y1: 0.75, x2: 0.7, y2: 0.75, color: '#d64541' }; c.items.push(a); sel = a.id; draw(); } }, '+ Arrow')),
+          h('button', { class: 'btn small', onclick: () => addItem({ id: SD.uid(), kind: 'box', name: 'object', x: 0.5, y: 0.7, w: 0.18, hgt: 0.16, color: '#c9a77c' }) }, '+ Object'),
+          h('button', { class: 'btn small', title: 'Where someone or the camera moves', onclick: () => addItem({ id: SD.uid(), kind: 'arrow', x1: 0.3, y1: 0.75, x2: 0.7, y2: 0.75, color: '#d64541' }) }, '+ Arrow')),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.grid, onchange: (e) => { c.grid = e.target.checked; draw(); } }), ' Thirds and safe area'),
         h('label', { class: 'lbl' }, 'Horizon'),
-        h('input', { type: 'range', min: 0.15, max: 0.85, step: 0.01, value: c.horizon, oninput: (e) => { c.horizon = +e.target.value; draw(); } }),
+        h('input', { type: 'range', min: 0.15, max: 0.85, step: 0.01, value: c.horizon, oninput: (e) => { c.horizon = +e.target.value; paint(); } }),
         shot.image ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: showPhoto, onchange: (e) => { showPhoto = e.target.checked; draw(); } }), ' Over the picture') : null);
       if (x) {
         kids.push(h('hr', {}));
         if (x.kind !== 'arrow') {
-          const nameIn = h('input', { class: 'input', value: x.name || '', list: 'fc-names', placeholder: x.kind === 'person' ? 'Who' : 'What', oninput: (e) => { x.name = e.target.value; stage.innerHTML = S.composeSVG(c, ratio, { sel, grid: c.grid, photo: showPhoto ? shot.image : '', transparent: showPhoto && !!shot.image }); } });
+          const nameIn = h('input', { class: 'input', value: x.name || '', list: 'fc-names', placeholder: x.kind === 'person' ? 'Who' : 'What', oninput: (e) => { x.name = e.target.value; same(x, ['name']); paint(); } });
           kids.push(h('label', { class: 'lbl' }, x.kind === 'person' ? 'Person' : 'Object'), nameIn, h('datalist', { id: 'fc-names' }, people.map((n) => h('option', { value: n }))));
         }
         if (x.kind === 'person') {
           kids.push(h('label', { class: 'lbl' }, 'Facing'),
-            h('div', { class: 'seg' }, [['left', '← Left'], ['front', 'Camera'], ['right', 'Right →'], ['back', 'Away']].map(([k, l]) => h('button', { class: 'btn small' + (x.face === k ? ' primary' : ''), onclick: () => { x.face = k; draw(); } }, l))),
+            h('div', { class: 'seg' }, [['left', '← Left'], ['front', 'Camera'], ['right', 'Right →'], ['back', 'Away']].map(([k, l]) => h('button', { class: 'btn small' + (x.face === k ? ' primary' : ''), onclick: () => {
+              const was = x.face;
+              x.face = k;
+              // a ready pose looks different from the side and from the front
+              if (x.pose && x.pose.preset && (was === 'left' || was === 'right') !== (k === 'left' || k === 'right')) x.pose = F.preset(x.pose.preset, k);
+              draw();
+            } }, l))),
+            h('label', { class: 'lbl' }, 'Pose'), poseGrid(x),
+            h('p', { class: 'muted small' }, 'Or drag the round handles: a hand or foot pulls the whole arm or leg, an elbow or knee swings it, the head nods, the chest bends.'),
+            h('label', { class: 'lbl' }, 'Lean'),
+            h('input', { type: 'range', min: -90, max: 90, step: 1, value: (x.pose && x.pose.tilt) || 0, oninput: (e) => { x.pose = Object.assign(F.blank(), x.pose); delete x.pose.preset; x.pose.tilt = +e.target.value; paint(); } }),
+            x.face !== 'back' ? h('label', { class: 'lbl' }, 'Face') : null,
+            x.face !== 'back' ? h('div', { class: 'fc-faces' }, F.EXPRESSIONS.map(([k, emo, label]) => h('button', { class: 'fc-face' + ((x.expr || 'neutral') === k ? ' on' : ''), title: label, 'aria-label': label, onclick: () => { x.expr = k; draw(); } }, emo))) : null,
             h('label', { class: 'lbl' }, 'Closer / further'),
-            h('input', { type: 'range', min: 0.01, max: 1.6, step: 0.005, value: x.h, oninput: (e) => { const old = x.h; x.h = +e.target.value; x.y += (old - x.h) * 0.0; draw(); } }));
+            h('input', { type: 'range', min: 0.01, max: 1.6, step: 0.005, value: x.h, oninput: (e) => { x.h = +e.target.value; paint(); } }));
         }
-        if (x.kind === 'box') kids.push(h('label', { class: 'lbl' }, 'Size'), h('input', { type: 'range', min: 0.04, max: 0.9, step: 0.01, value: x.w, oninput: (e) => { const k = +e.target.value / x.w; x.w *= k; x.hgt *= k; draw(); } }));
-        kids.push(h('label', { class: 'lbl' }, 'Colour'), h('div', { class: 'swatches' }, PALETTE.concat(['#c9a77c', '#222']).map((col) => h('button', { class: 'swatch' + (x.color === col ? ' on' : ''), style: `background:${col}`, 'aria-label': 'Colour ' + col, onclick: () => { x.color = col; draw(); } }))),
+        if (x.kind === 'box') kids.push(h('label', { class: 'lbl' }, 'Size'), h('input', { type: 'range', min: 0.04, max: 0.9, step: 0.01, value: x.w, oninput: (e) => { const k = +e.target.value / x.w; x.w *= k; x.hgt *= k; paint(); } }));
+        kids.push(h('label', { class: 'lbl' }, 'Colour'), h('div', { class: 'swatches' }, PALETTE.concat(['#c9a77c', '#222']).map((col) => h('button', { class: 'swatch' + (x.color === col ? ' on' : ''), style: `background:${col}`, 'aria-label': 'Colour ' + col, onclick: () => { x.color = col; same(x, ['color']); draw(); } }))),
           h('div', { class: 'row-gap' },
-            h('button', { class: 'btn small', onclick: () => { const k = Object.assign(JSON.parse(JSON.stringify(x)), { id: SD.uid() }); if (k.kind === 'arrow') { k.y1 += 0.05; k.y2 += 0.05; } else k.x = Math.min(0.95, k.x + 0.08); c.items.push(k); sel = k.id; draw(); } }, 'Duplicate'),
-            h('button', { class: 'btn small danger', onclick: () => { c.items.splice(c.items.indexOf(x), 1); sel = null; draw(); } }, 'Remove')));
-      } else kids.push(h('p', { class: 'muted small' }, 'Drag people to move them. Click one to turn them, bring them closer or rename them. The scroll wheel also brings someone closer.'));
+            h('button', { class: 'btn small', onclick: () => { const k = Object.assign(JSON.parse(JSON.stringify(x)), { id: SD.uid() }); if (k.kind === 'arrow') { k.y1 += 0.05; k.y2 += 0.05; } else k.x = Math.min(0.95, k.x + 0.08); if (phase === 'end') { c.end.push(k); c.items.push(JSON.parse(JSON.stringify(k))); sel = k.id; draw(); } else addItem(k); } }, 'Duplicate'),
+            h('button', { class: 'btn small danger', onclick: () => removeItem(x) }, 'Remove')));
+      } else kids.push(h('p', { class: 'muted small' }, 'Drag people to move them. Click one to pose them, give them a face, turn them or bring them closer. The scroll wheel also brings someone closer.'));
       side.replaceChildren(...kids.flat().filter(Boolean));
     };
     const addPerson = () => {
       const used = new Set(c.items.map((x) => x.name));
       const name = people.find((n) => !used.has(n)) || 'Person ' + (c.items.filter((x) => x.kind === 'person').length + 1);
-      const base = c.items.find((x) => x.kind === 'person');
-      const p = { id: SD.uid(), kind: 'person', name, x: 0.5, face: 'front', h: base ? base.h : 1 / (S.HEADS[c.size] || 3.6), y: base ? base.y : 0.15, color: PALETTE[c.items.length % PALETTE.length] };
-      c.items.push(p); sel = p.id; draw();
+      const base = list().find((x) => x.kind === 'person');
+      addItem({ id: SD.uid(), kind: 'person', name, x: 0.5, face: 'front', h: base ? base.h : 1 / (S.HEADS[c.size] || 3.6), y: base ? base.y : 0.15, color: PALETTE[c.items.length % PALETTE.length], expr: 'neutral', pose: F.preset('stand', 'front') });
     };
-    // dragging
+    // dragging: whole items, arrow ends, or a figure's joints
     let drag = null;
     const pt = (e) => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
     stage.addEventListener('pointerdown', (e) => {
+      if (playing) return;
       const g = e.target.closest('[data-item]');
       const id = g && g.dataset.item;
-      const x = id && c.items.find((k) => k.id === id);
+      const x = id && list().find((k) => k.id === id);
       if (!x) { sel = null; draw(); return; }
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ }
       const p = pt(e);
-      drag = { x, end: g.dataset.end, p, orig: JSON.parse(JSON.stringify(x)) };
+      drag = { x, end: g.dataset.end, joint: g.dataset.joint, p, orig: JSON.parse(JSON.stringify(x)) };
       if (sel !== id) { sel = id; draw(); }
     });
     stage.addEventListener('pointermove', (e) => {
       if (!drag) return;
       const p = pt(e), dx = p.x - drag.p.x, dy = p.y - drag.p.y, o = drag.orig, x = drag.x;
-      if (x.kind === 'arrow') {
+      if (drag.joint) F.drag(x, W, H, drag.joint, p.x * W, p.y * H);
+      else if (x.kind === 'arrow') {
         if (drag.end !== '2') { x.x1 = o.x1 + dx; x.y1 = o.y1 + dy; }
         if (drag.end !== '1') { x.x2 = o.x2 + dx; x.y2 = o.y2 + dy; }
       } else { x.x = o.x + dx; x.y = o.y + dy; }
-      stage.innerHTML = S.composeSVG(c, ratio, { sel, grid: c.grid, photo: showPhoto ? shot.image : '', transparent: showPhoto && !!shot.image });
+      paint();
     });
-    const up = () => { if (drag) { drag = null; drawSide(); } };
+    const up = () => { if (drag) { const j = drag.joint; drag = null; if (j) drawSide(); } };
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', up);
     stage.addEventListener('wheel', (e) => {
@@ -347,19 +445,21 @@
       const nh = Math.max(0.01, Math.min(1.6, x.h * k));
       x.y -= (nh - x.h) * 0.5; // grow around the face
       x.h = nh;
-      draw();
+      paint();
     }, { passive: false });
     draw();
     const ok = await modal({
       title: 'Compose shot ' + (ctx.no || ''),
       wide: true,
-      body: h('div', { class: 'fc' }, h('div', { class: 'fc-main' }, stage), side),
+      body: h('div', { class: 'fc' }, h('div', { class: 'fc-main' }, top, stage), side),
       buttons: [{ label: 'Cancel', value: false }, shot.composed ? { label: 'Remove', value: 'remove', danger: true } : null, { label: 'Use this frame', value: true, primary: true }].filter(Boolean),
     });
+    playing = 0;
     if (ok === 'remove') { shot.composed = ''; delete shot.compose; ctx.changed(); ctx.sync('composed'); return; }
     if (!ok) return;
     const transparent = !!shot.image;
-    shot.composed = await S.svgToPng(S.composeSVG(c, ratio, { transparent, labels: true }), W, H);
+    // the frame on the board: the start, with the end faintly and arrows for who moves
+    shot.composed = await S.svgToPng(S.composeSVG(c, ratio, { transparent, labels: true, ghost: c.end || null, trails: c.end ? [c.items, c.end] : null }), W, H);
     shot.compose = c;
     if (!shot.shotType) shot.shotType = c.size;
     ctx.changed();
@@ -454,9 +554,78 @@
   // ---------------------------------------------------------------------
   // 4. the phone viewfinder
   // ---------------------------------------------------------------------
+  // the sun from a place and a time: { az: degrees from north, alt: degrees above the horizon }
+  S.sunPos = (date, lat, lon) => {
+    const r = Math.PI / 180;
+    const d = date.getTime() / 86400000 - 10957.5; // days since 1 Jan 2000, noon
+    const g = (357.529 + 0.98560028 * d) * r;
+    const q = 280.459 + 0.98564736 * d;
+    const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r;
+    const e = (23.439 - 0.00000036 * d) * r;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+    const dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+    const H = (gmst * 15 + lon) * r - ra;
+    const la = lat * r;
+    const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+    const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
+    return { az: ((az / r) % 360 + 360) % 360, alt: alt / r };
+  };
+  // sunrise, sunset and the golden hours of that day, by stepping through it
+  S.sunDay = (date, lat, lon) => {
+    const day = new Date(date); day.setHours(0, 0, 0, 0);
+    const out = {};
+    let prev = S.sunPos(day, lat, lon).alt;
+    for (let m = 2; m <= 1440; m += 2) {
+      const t = new Date(day.getTime() + m * 60000);
+      const a = S.sunPos(t, lat, lon).alt;
+      if (prev < -0.833 && a >= -0.833 && !out.rise) out.rise = t;
+      if (prev >= -0.833 && a < -0.833) out.set = t;
+      if (prev < 6 && a >= 6 && !out.goldenEnds) out.goldenEnds = t;
+      if (prev >= 6 && a < 6) out.goldenStarts = t;
+      prev = a;
+    }
+    return out;
+  };
+  const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  S.compass = (deg) => DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+  // which way the back camera looks, from the phone's orientation (W3C DeviceOrientation, absolute)
+  S.cameraHeading = (alpha, beta, gamma) => {
+    const r = Math.PI / 180;
+    const cA = Math.cos(alpha * r), sA = Math.sin(alpha * r), cB = Math.cos(beta * r), sB = Math.sin(beta * r), cG = Math.cos(gamma * r), sG = Math.sin(gamma * r);
+    const vx = -(cA * sG + sA * sB * cG), vy = -(sA * sG - cA * sB * cG);
+    return ((Math.atan2(vx, vy) / r) % 360 + 360) % 360;
+  };
+  S.cameraTilt = (beta, gamma) => {
+    const r = Math.PI / 180;
+    return Math.asin(Math.max(-1, Math.min(1, -Math.cos(beta * r) * Math.cos(gamma * r)))) / r;
+  };
+  const hhmm = (t) => (t ? t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '');
+  // where the sun is for the camera: "behind you", "in the shot"…
+  S.sunWhere = (sun, heading, hfov) => {
+    if (sun.alt < -0.833) return 'the sun is down';
+    if (heading == null) return 'sun in the ' + S.compass(sun.az);
+    const rel = ((sun.az - heading + 540) % 360) - 180, a = Math.abs(rel);
+    if (a <= (hfov || 50) / 2 && sun.alt < 45) return 'sun in the shot';
+    if (a < 70) return 'sun ahead (backlight)';
+    if (a > 110) return 'sun behind you (front light)';
+    return 'sun from the ' + (rel > 0 ? 'right' : 'left') + ' (side light)';
+  };
+  // one line about where and when a picture was taken
+  S.photoText = (info) => {
+    if (!info) return '';
+    const bits = [];
+    if (info.at) bits.push(new Date(info.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    if (info.lens) bits.push(info.lens);
+    if (info.heading != null) bits.push('facing ' + S.compass(info.heading) + ' (' + info.heading + '°)');
+    if (info.tilt != null && Math.abs(info.tilt) >= 3) bits.push((info.tilt > 0 ? 'tilted up ' : 'tilted down ') + Math.abs(info.tilt) + '°');
+    if (info.sun) bits.push(S.sunWhere(info.sun, info.heading, info.hfov) + (info.sun.alt >= -0.833 ? ', ' + Math.round(info.sun.alt) + '° high' : ''));
+    return bits.join(' · ');
+  };
+  S.mapLink = (info) => (info && info.lat != null ? `https://www.openstreetmap.org/#map=18/${info.lat.toFixed(5)}/${info.lon.toFixed(5)}` : '');
   const PHONE_MM = 26; // a phone's main camera, in full-frame terms
   const SENSORS = [['ff', 'Full frame', 1], ['s35', 'Super 35 (most cinema cameras)', 1.5], ['mft', 'Micro Four Thirds', 2], ['phone', 'Phone (full-frame equivalent)', 1]];
-  // ctx: { list: [{ shot, no, seq }], at, ratio, save(shot, dataUrl, lens) }
+  // ctx: { list: [{ shot, no, seq }], at, ratio, save(shot, dataUrl, lens, info) }
   S.viewfinder = async (ctx) => {
     const { h, toast } = U();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -471,19 +640,30 @@
     let sensor = prefs.sensor || 's35';
     let lens = S.focal(ctx.list[at].shot.lens) || prefs.lens || 35;
     let autoNext = prefs.autoNext !== false;
+    let thirds = prefs.thirds !== false;
+    let safe = prefs.safe !== false;
+    let place = !!prefs.place;
+    let geo = null, heading = null, tilt = null, watchId = null, lastText = 0;
     const video = h('video', { class: 'vf-video', autoplay: true, muted: true, playsInline: true });
     video.setAttribute('playsinline', '');
     video.srcObject = stream;
     const stage = h('div', { class: 'vf-stage' }, video);
-    const frameBox = h('div', { class: 'vf-frame' });
+    // action safe (93%): what will surely be in the picture on any screen; title safe (90%): where text stays readable
+    const frameBox = h('div', { class: 'vf-frame' },
+      h('div', { class: 'vf-safe vf-safe-action' }, h('span', {}, 'action safe')),
+      h('div', { class: 'vf-safe vf-safe-title' }, h('span', {}, 'title safe')),
+      h('div', { class: 'vf-centre' }));
     stage.append(frameBox);
     const info = h('div', { class: 'vf-info' });
+    const placeLine = h('div', { class: 'vf-place' });
     const warn = h('div', { class: 'vf-warn' });
     const flash = h('div', { class: 'vf-flash' });
     stage.append(flash);
     const lensRow = h('div', { class: 'vf-lenses' });
     const crop = () => (SENSORS.find((s) => s[0] === sensor) || SENSORS[1])[2];
     const zoom = () => (lens * crop()) / PHONE_MM;
+    const hfov = () => (2 * Math.atan(36 / (2 * lens * crop())) * 180) / Math.PI;
+    const toggles = h('div', { class: 'vf-toggles' });
     const layout = () => {
       const z = zoom();
       video.style.transform = `scale(${Math.max(1, z)})`;
@@ -493,12 +673,61 @@
       let fw = sw, fh = sw / r;
       if (fh > sh) { fh = sh; fw = sh * r; }
       Object.assign(frameBox.style, { width: fw + 'px', height: fh + 'px', left: (sw - fw) / 2 + 'px', top: (sh - fh) / 2 + 'px' });
-      lensRow.replaceChildren(...[14, 18, 24, 28, 35, 50, 65, 85, 100, 135].map((mm) => h('button', { class: 'vf-lens' + (mm === lens ? ' on' : ''), onclick: () => { lens = mm; save(); layout(); } }, mm)));
+      frameBox.classList.toggle('thirds', thirds);
+      frameBox.classList.toggle('safe', safe);
+      lensRow.replaceChildren(...[14, 18, 24, 28, 35, 50, 65, 85, 100, 135].map((mm) => h('button', { class: 'vf-lens' + (mm === lens ? ' on' : ''), onclick: () => { lens = mm; save(); layout(); placeText(true); } }, mm)));
+      toggles.replaceChildren(
+        h('button', { class: 'vf-tog' + (thirds ? ' on' : ''), title: 'Rule of thirds', onclick: () => { thirds = !thirds; save(); layout(); } }, '▦ Thirds'),
+        h('button', { class: 'vf-tog' + (safe ? ' on' : ''), title: 'Safe areas: inside the outer line is surely in the picture on any screen; keep titles inside the inner line', onclick: () => { safe = !safe; save(); layout(); } }, '▭ Safe area'),
+        h('button', { class: 'vf-tog' + (place ? ' on' : ''), title: 'Keep where each picture was taken, which way you faced and where the sun was', onclick: () => { place = !place; save(); layout(); if (place) { startPlace(); toast('Pictures now keep where they were taken. If the project is on a public GitHub repository, anyone can see that.'); } else stopPlace(); placeText(true); } }, '🧭 Place & sun'));
     };
-    const save = () => { try { localStorage.setItem('scriptdesk.viewfinder', JSON.stringify({ sensor, lens, autoNext })); } catch (e) { /* private mode */ } };
+    const save = () => { try { localStorage.setItem('scriptdesk.viewfinder', JSON.stringify({ sensor, lens, autoNext, thirds, safe, place })); } catch (e) { /* private mode */ } };
+    // where you are, which way you face, where the sun is
+    const placeText = (force) => {
+      const now = performance.now();
+      if (!force && now - lastText < 300) return;
+      lastText = now;
+      if (!place) { placeLine.textContent = ''; return; }
+      const bits = [];
+      if (heading != null) bits.push('🧭 facing ' + S.compass(heading) + ' ' + Math.round(heading) + '°');
+      if (tilt != null && Math.abs(tilt) >= 3) bits.push((tilt > 0 ? 'up ' : 'down ') + Math.abs(Math.round(tilt)) + '°');
+      if (geo) {
+        const now2 = new Date();
+        const sun = S.sunPos(now2, geo.lat, geo.lon);
+        const day = S.sunDay(now2, geo.lat, geo.lon);
+        bits.push('☀ ' + S.sunWhere(sun, heading, hfov()) + (sun.alt >= -0.833 ? ', ' + Math.round(sun.alt) + '° high' : ''));
+        if (day.set) bits.push((day.goldenStarts && day.goldenStarts > now2 ? 'golden hour ' + hhmm(day.goldenStarts) + ' · ' : '') + 'sunset ' + hhmm(day.set));
+        bits.push('📍 ±' + geo.acc + ' m');
+      } else bits.push('📍 finding where you are…');
+      placeLine.textContent = bits.join(' · ');
+    };
+    const onOrient = (e) => {
+      let hd = null;
+      if (typeof e.webkitCompassHeading === 'number') hd = e.webkitCompassHeading;
+      else if ((e.absolute || e.type === 'deviceorientationabsolute') && e.alpha != null && e.beta != null) hd = S.cameraHeading(e.alpha, e.beta, e.gamma || 0);
+      if (hd != null) heading = hd;
+      if (e.beta != null) tilt = S.cameraTilt(e.beta, e.gamma || 0);
+      placeText();
+    };
+    const startPlace = async () => {
+      if (navigator.geolocation && watchId == null) watchId = navigator.geolocation.watchPosition(
+        (p) => { geo = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; placeText(true); },
+        (err) => { placeLine.textContent = err.code === 1 ? '📍 Location is blocked for this site.' : '📍 No location yet.'; },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+      // iPhones ask before giving the compass
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { try { await DeviceOrientationEvent.requestPermission(); } catch (e) { /* refused */ } }
+      window.addEventListener('deviceorientationabsolute', onOrient);
+      window.addEventListener('deviceorientation', onOrient);
+    };
+    const stopPlace = () => {
+      if (watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      window.removeEventListener('deviceorientationabsolute', onOrient);
+      window.removeEventListener('deviceorientation', onOrient);
+    };
     const showShot = () => {
       const x = ctx.list[at];
-      info.replaceChildren(...[h('b', {}, x.no), ' ', h('span', {}, [x.shot.shotType, x.shot.lens].filter(Boolean).join(' · ')), h('div', { class: 'vf-cap' }, x.shot.caption || ''), x.shot.image ? h('span', { class: 'vf-has' }, '✓ has a picture') : null].filter(Boolean));
+      info.replaceChildren(...[h('b', {}, x.no), ' ', h('span', {}, [x.shot.shotType, x.shot.lens].filter(Boolean).join(' · ')), h('div', { class: 'vf-cap' }, x.shot.caption || ''), x.shot.image ? h('span', { class: 'vf-has' }, '✓ has a picture' + (x.shot.photo && x.shot.photo.at ? ' (' + new Date(x.shot.photo.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ')' : '')) : null].filter(Boolean));
       const f = S.focal(x.shot.lens);
       if (f) { lens = f; layout(); }
     };
@@ -515,17 +744,30 @@
       cv.width = outW; cv.height = outH;
       cv.getContext('2d').drawImage(video, sx, sy, cw, ch, 0, 0, outW, outH);
       flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-      ctx.save(ctx.list[at].shot, cv.toDataURL('image/jpeg', 0.86), lens + 'mm');
+      const when = new Date();
+      const meta = { at: when.toISOString(), lens: lens + 'mm', sensor };
+      if (place) {
+        if (heading != null) meta.heading = Math.round(heading);
+        if (tilt != null) meta.tilt = Math.round(tilt);
+        if (geo) {
+          Object.assign(meta, { lat: +geo.lat.toFixed(6), lon: +geo.lon.toFixed(6), acc: geo.acc });
+          const sun = S.sunPos(when, geo.lat, geo.lon);
+          meta.sun = { az: Math.round(sun.az), alt: Math.round(sun.alt) };
+          meta.hfov = Math.round(hfov());
+        }
+      }
+      ctx.save(ctx.list[at].shot, cv.toDataURL('image/jpeg', 0.86), lens + 'mm', meta);
       if (autoNext && at < ctx.list.length - 1) { at++; showShot(); } else showShot();
     };
-    const close = () => { stream.getTracks().forEach((t) => t.stop()); window.removeEventListener('resize', layout); document.removeEventListener('keydown', onKey, true); overlay.remove(); };
+    const close = () => { stopPlace(); stream.getTracks().forEach((t) => t.stop()); window.removeEventListener('resize', layout); document.removeEventListener('keydown', onKey, true); overlay.remove(); };
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); capture(); } else if (e.key === 'ArrowRight') { at = Math.min(ctx.list.length - 1, at + 1); showShot(); } else if (e.key === 'ArrowLeft') { at = Math.max(0, at - 1); showShot(); } };
     const overlay = h('div', { class: 'vf', role: 'dialog', 'aria-label': 'Viewfinder' },
-      h('div', { class: 'vf-top' }, info, h('button', { class: 'btn ghost vf-x', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'vf-top' }, h('div', { class: 'vf-head' }, info, placeLine), h('button', { class: 'btn ghost vf-x', 'aria-label': 'Close', onclick: close }, '✕')),
       stage,
       h('div', { class: 'vf-bottom' },
         warn,
         lensRow,
+        toggles,
         h('div', { class: 'vf-controls' },
           h('select', { class: 'select vf-sensor', title: 'The camera you will shoot with', onchange: (e) => { sensor = e.target.value; save(); layout(); } }, SENSORS.map(([k, l]) => h('option', { value: k, selected: k === sensor }, l))),
           h('button', { class: 'btn vf-nav', 'aria-label': 'Previous shot', onclick: () => { at = Math.max(0, at - 1); showShot(); } }, '◀'),
@@ -538,6 +780,8 @@
     video.addEventListener('loadedmetadata', layout);
     showShot();
     layout();
+    if (place) startPlace();
+    placeText(true);
     setTimeout(layout, 300);
   };
 
@@ -712,7 +956,17 @@
     const W = ctx.ratio >= 1 ? 1280 : Math.round(1280 * ctx.ratio), H = ctx.ratio >= 1 ? Math.round(1280 / ctx.ratio) : 1280;
     const cv = h('canvas', { width: W, height: H });
     const g = cv.getContext('2d');
-    const imgs = await Promise.all(ctx.list.map(async (x) => ({ image: await loadImg(x.shot.image), composed: await loadImg(x.shot.composed), drawing: await loadImg(x.shot.drawing) })));
+    const FPS = 15;
+    const imgs = await Promise.all(ctx.list.map(async (x) => {
+      const o = { image: await loadImg(x.shot.image), composed: await loadImg(x.shot.composed), drawing: await loadImg(x.shot.drawing) };
+      // shots with moving figures: draw their frames first
+      if (S.isAnimated(x.shot)) {
+        const n = Math.max(2, Math.round((shotLen(x.shot) / 1000) * FPS));
+        o.frames = [];
+        for (let k = 0; k <= n; k++) o.frames.push(await S.svgToImage(S.animFrameSVG(x.shot, ctx.ratio, k / n)));
+      }
+      return o;
+    }));
     const stream = cv.captureStream(30);
     let audio = null, ac = null;
     if (cGuide.checked && ctx.guide) {
@@ -734,7 +988,7 @@
     document.body.append(box);
     const starts = S.timeline(ctx.list);
     const opts = { numbers: cNum.checked, subtitles: cSub.checked };
-    let cur = -1;
+    let cur = -1, lastK = -1;
     const t0 = performance.now();
     const gFrom = audio ? Math.max(0, ctx.list.findIndex((x) => x.shot.id === ctx.guide.from)) : 0;
     let audioOn = false;
@@ -746,8 +1000,14 @@
       if (audio && !audioOn && t >= starts[gFrom]) { audioOn = true; audio.currentTime = (t - starts[gFrom]) / 1000; audio.play().catch(() => {}); }
       let i = cur < 0 ? 0 : cur;
       while (i < ctx.list.length - 1 && starts[i + 1] <= t) i++;
-      if (i !== cur) { cur = i; drawShot(g, W, H, ctx.list[i], imgs[i], opts); }
-      else g.fillRect(0, 0, 1, 1); // keep frames coming
+      let drew = false;
+      if (i !== cur) { cur = i; lastK = -1; if (!imgs[i].frames) { drawShot(g, W, H, ctx.list[i], imgs[i], opts); drew = true; } }
+      const fr = imgs[i].frames;
+      if (fr) {
+        const k = Math.max(0, Math.min(fr.length - 1, Math.floor(((t - starts[i]) / shotLen(ctx.list[i].shot)) * (fr.length - 1))));
+        if (k !== lastK) { lastK = k; drawShot(g, W, H, ctx.list[i], Object.assign({}, imgs[i], { composed: fr[k] }), opts); drew = true; }
+      }
+      if (!drew) g.fillRect(0, 0, 1, 1); // keep frames coming
       bar.firstChild.style.width = (t / total) * 100 + '%';
       label.textContent = `Recording… ${SD.formatSeconds(t / 1000)} of ${SD.formatSeconds(total / 1000)}`;
     }, 33); });
@@ -876,5 +1136,85 @@
       prev = cur;
     });
     return out;
+  };
+
+  // ---------------------------------------------------------------------
+  // 9. the crew page: the storyboard and shot list as one HTML file to send
+  // ---------------------------------------------------------------------
+  const CREW_CSS = `
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#222;background:#f4f2ee}
+header{background:#fffdf9;padding:10px 14px 4px}
+h1{font-size:18px;margin:0}.sub{color:#777;font-size:12.5px;margin-top:2px}
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 14px 8px;background:#fffdf9;border-bottom:1px solid #ddd6cb}
+.bar select,.bar input[type=search],.bar button{font:inherit;font-size:14px;height:34px;border:1px solid #cfc7ba;border-radius:8px;background:#fff;padding:0 8px;color:#222}
+.bar input[type=search]{flex:1 1 140px;min-width:0}.bar label{font-size:13px;color:#555;display:flex;gap:4px;align-items:center}
+main{max-width:1100px;margin:0 auto;padding:10px 12px 60px}
+.seq{margin:14px 0 22px}.seq h2{font:700 14px/1.3 "Courier New",monospace;text-transform:uppercase;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.seq h2 .no{color:#b23b2e}.seq h2 .day{font:600 11.5px system-ui,sans-serif;text-transform:none;background:#e8e1d5;border-radius:10px;padding:1px 8px;color:#555}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.shot{background:#fff;border:1px solid #ddd6cb;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:4px}
+.frame{position:relative;width:100%;background:#fff;border:1px solid #e3ddd2;border-radius:5px;overflow:hidden}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.frame img.over{object-fit:fill}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:#666}
+.tick{display:flex;align-items:center;gap:5px;color:#222;font-size:15px}.tick input{width:20px;height:20px;margin:0}
+.tick b{color:#b23b2e}.cap{margin:0}.snd,.notes,.photo{margin:0;font-size:13px;color:#555}.photo{color:#4a7da8}
+.done{color:#2f9e66;font-weight:700}
+.shot.ticked{opacity:.45}.shot.ticked .cap{text-decoration:line-through}
+body.hide .shot.ticked,.shot.out,.seq.out{display:none}
+body.list .shots{grid-template-columns:1fr;gap:6px}
+body.list .shot{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:4px 10px}
+body.list .frame{width:120px;flex:none}body.list .shot>div:not(.frame),body.list .shot>p{flex:1 1 calc(100% - 140px)}
+footer{color:#999;font-size:12px;text-align:center;padding:20px}
+@media print{.bar{display:none}.shot{break-inside:avoid}}`;
+  const CREW_JS = `
+(function(){var key='scriptdesk-crew:'+document.body.dataset.page;var ticked={};try{ticked=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+function save(){try{localStorage.setItem(key,JSON.stringify(ticked))}catch(e){}}
+var shots=[].slice.call(document.querySelectorAll('.shot'));
+shots.forEach(function(s){var c=s.querySelector('.tick input');c.checked=!!ticked[s.dataset.id];s.classList.toggle('ticked',c.checked);c.addEventListener('change',function(){ticked[s.dataset.id]=c.checked;if(!c.checked)delete ticked[s.dataset.id];s.classList.toggle('ticked',c.checked);save()})});
+var day=document.getElementById('day'),q=document.getElementById('q');
+function filter(){var d=day?day.value:'',t=q.value.trim().toLowerCase();[].slice.call(document.querySelectorAll('.seq')).forEach(function(sec){var inDay=!d||(' '+sec.dataset.days+' ').indexOf(' '+d+' ')>=0;var any=false;[].slice.call(sec.querySelectorAll('.shot')).forEach(function(s){var ok=inDay&&(!t||s.dataset.text.indexOf(t)>=0||sec.dataset.text.indexOf(t)>=0);s.classList.toggle('out',!ok);if(ok)any=true});sec.classList.toggle('out',!any)})}
+if(day)day.addEventListener('change',filter);q.addEventListener('input',filter);
+document.getElementById('hide').addEventListener('change',function(e){document.body.classList.toggle('hide',e.target.checked)});
+var v=document.getElementById('view');v.addEventListener('click',function(){var l=document.body.classList.toggle('list');v.textContent=l?'Frames':'List'});
+if(day&&day.querySelector('option.today'))day.value=day.querySelector('option.today').value,filter();})();`;
+
+  // opts: { nums, images: true, skipDone: false }
+  S.crewPage = (project, d, opts) => {
+    const nums = opts.nums;
+    const ratio = SD.FRAME_RATIOS[d.ratio] || 16 / 9;
+    const made = new Date();
+    const today = made.toISOString().slice(0, 10);
+    // shoot days from the schedules
+    const days = [];
+    const dayOf = new Map();
+    for (const sc of project.documents.filter((x) => x.kind === 'schedule')) (sc.days || []).forEach((day, i) => {
+      const label = 'Day ' + (i + 1) + (day.date ? ' · ' + new Date(day.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+      const key = 'd' + days.length;
+      days.push({ key, label, today: day.date === today });
+      for (const sid of day.scenes || []) { if (!dayOf.has(sid)) dayOf.set(sid, []); dayOf.get(sid).push({ key, label }); }
+    });
+    const tags = (x) => [x.shotType ? x.shotType + (SD.shotTypeLabel(x.shotType) ? ' (' + SD.shotTypeLabel(x.shotType).toLowerCase() + ')' : '') : '', x.lens, x.angle && x.angle !== 'Eye level' ? x.angle : '', x.move, x.duration ? x.duration + ' s' : '', x.setup ? 'setup ' + x.setup : '', x.gear].filter(Boolean).join(' · ');
+    let count = 0;
+    const seqs = d.sequences.map((seq) => {
+      const shots = seq.shots.map((x, i) => ({ x, no: nums.get(seq.id) + SD.shotLetters(i) })).filter((s) => !(opts.skipDone && s.x.done));
+      if (!shots.length) return '';
+      const sd = (seq.sceneId && dayOf.get(seq.sceneId)) || [];
+      const title = (seq.sceneId ? 'Scene ' : seq.branch ? 'Cutscene ' : 'Sequence ') + nums.get(seq.id);
+      return `<section class="seq" data-days="${sd.map((x) => x.key).join(' ')}" data-text="${esc((title + ' ' + (seq.title || '')).toLowerCase())}"><h2><span class="no">${esc(title)}</span> ${esc(seq.title || '')}${sd.map((x) => ` <span class="day">${esc(x.label)}</span>`).join('')}</h2><div class="shots">${shots.map(({ x, no }) => {
+        count++;
+        const layers = opts.images ? [x.image ? `<img src="${x.image}" alt="">` : '', x.composed ? `<img class="over" src="${x.composed}" alt="">` : '', x.drawing ? `<img class="over" src="${x.drawing}" alt="">` : ''].join('') : '';
+        const text = [no, x.caption, x.audio, x.notes, x.shotType, x.lens].join(' ').toLowerCase();
+        return `<article class="shot" data-id="${esc(x.id)}" data-text="${esc(text)}">${layers ? `<div class="frame" style="aspect-ratio:${ratio}">${layers}</div>` : ''}<div class="meta"><label class="tick"><input type="checkbox" aria-label="Ticked off"> <b>${esc(no)}</b></label><span>${esc(tags(x))}</span>${x.done ? '<span class="done">✓ in the can</span>' : ''}</div>${x.caption ? `<p class="cap">${esc(x.caption)}</p>` : ''}${x.audio ? `<p class="snd">♪ ${esc(x.audio)}</p>` : ''}${x.notes ? `<p class="notes">✎ ${esc(x.notes)}</p>` : ''}${x.photo && x.image && opts.images ? `<p class="photo">📷 ${esc(S.photoText(x.photo))}${x.photo.lat != null ? ` · <a href="${S.mapLink(x.photo)}" target="_blank" rel="noopener">map</a>` : ''}</p>` : ''}</article>`;
+      }).join('')}</div></section>`;
+    }).join('');
+    const title = [project.title, d.name].filter(Boolean).join(' — ');
+    const dayPick = days.length ? `<select id="day" aria-label="Shoot day"><option value="">All days</option>${days.map((x) => `<option value="${x.key}"${x.today ? ' class="today"' : ''}>${esc(x.label)}${x.today ? ' (today)' : ''}</option>`).join('')}</select>` : '';
+    const madeTxt = made.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<!DOCTYPE html>
+<html lang="${esc((project.settings && project.settings.lang) || 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} — crew</title><style>${CREW_CSS}</style></head>
+<body data-page="${esc(d.id + '-' + made.getTime())}"><header><h1>${esc(title)}</h1><div class="sub">${count} shots · made ${esc(madeTxt)} · a copy for the crew: ask for a new one when the plan changes. Ticks stay on this phone.</div></header>
+<nav class="bar">${dayPick}<input id="q" type="search" placeholder="Search shots" aria-label="Search shots"><label><input type="checkbox" id="hide"> Hide ticked</label><button id="view" type="button">List</button></nav>
+<main>${seqs || '<p>No shots.</p>'}</main><footer>Made with Scriptdesk</footer><script>${CREW_JS}</script></body></html>`;
   };
 })();

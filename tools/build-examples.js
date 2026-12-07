@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 global.window = {};
 global.document = { addEventListener() {} };
 if (typeof navigator === 'undefined') global.navigator = { language: 'en' };
-for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph', 'series', 'branch', 'shots']) {
+for (const f of ['formats', 'catalog', 'storyline', 'storyboard', 'beatboard', 'sketch', 'schedule', 'budget', 'timeline', 'relations', 'moodboard', 'locmap', 'graph', 'series', 'branch', 'figures', 'shots']) {
   new Function(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'))();
 }
 const SD = window.SD;

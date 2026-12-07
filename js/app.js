@@ -1527,7 +1527,7 @@
     if (!list.length) { toast('Add shots first: the viewfinder shows one shot at a time.'); return; }
     SD.shots.viewfinder({
       list, ratio: SD.FRAME_RATIOS[d.ratio], at: Math.max(0, list.findIndex((x) => x.shot.id === fromShotId)),
-      save: (shot, url, lens) => { shot.image = url; if (!shot.lens) shot.lens = lens; markDirty(); if (state.sbRefresh) state.sbRefresh(); },
+      save: (shot, url, lens, info) => { shot.image = url; if (!shot.lens) shot.lens = lens; shot.photo = info; markDirty(); if (state.sbRefresh) state.sbRefresh(); },
     });
   }
   function sbExportMenu(anchor, d) {
@@ -1537,6 +1537,7 @@
       { label: 'Print or PDF…', run: () => printStoryboard(d) },
       { label: 'Shot list (CSV spreadsheet)', run: () => download(safeName(d.name) + ' - shot list.csv', sbShotListCSV(d), 'text/csv;charset=utf-8') },
       { label: 'Animatic as a video…', run: () => SD.shots.exportVideo({ list: sbFlat(d), ratio: SD.FRAME_RATIOS[d.ratio], name: d.name, guide: d.guide }) },
+      { label: '👥 Crew page — one file to send to the crew…', run: () => sbCrewPage(d) },
       '-',
       { label: (game ? '🎮 ' : '') + 'Cutscene sheet for Unity / a game engine (JSON)…', run: async () => {
         const cImg = h('input', { type: 'checkbox' });
@@ -1553,6 +1554,30 @@
         else download(safeName(d.name) + ' - cutscenes.json', JSON.stringify(sheet, null, 2), 'application/json');
       } },
     ]);
+  }
+  // the storyboard and shot list as one web page the crew opens on their phone, without Scriptdesk
+  async function sbCrewPage(d) {
+    const shots = d.sequences.flatMap((s) => s.shots);
+    if (!shots.length) { toast('Add shots first.'); return; }
+    const bytes = shots.reduce((n, x) => n + (x.image || '').length + (x.composed || '').length + (x.drawing || '').length, 0) * 0.75;
+    const mb = bytes / 1048576;
+    const cImg = h('input', { type: 'checkbox', checked: mb < 40 });
+    const cDone = h('input', { type: 'checkbox' });
+    const probe = typeof File === 'function' ? new File(['x'], 'x.html', { type: 'text/html' }) : null;
+    const canShare = !!(probe && navigator.canShare && navigator.canShare({ files: [probe] }));
+    const ok = await modal({ title: 'Crew page', body: h('div', { class: 'print-opts' },
+      h('p', { class: 'muted small' }, 'One web page with every shot: frames, shot size, lens, camera, setup, sound and notes. Send it to the crew (mail, chat, a shared drive). It opens in any browser, also on a phone, without Scriptdesk or GitHub. They can search, pick a shoot day and tick shots off; they can’t change the plan. When the plan changes, send a new one.'),
+      h('label', { class: 'check' }, cImg, ` With the pictures${bytes > 2e5 ? ' (about ' + (mb < 1 ? Math.max(1, Math.round(mb * 10) / 10) : Math.round(mb)) + ' MB)' : ''}`),
+      h('label', { class: 'check' }, cDone, ' Leave out shots that are in the can')),
+      buttons: [{ label: 'Cancel', value: false }, canShare ? { label: 'Share…', value: 'share' } : null, { label: 'Download', value: true, primary: true }].filter(Boolean) });
+    if (!ok) return;
+    const html = SD.shots.crewPage(state.project, d, { nums: SD.storyboardNumbers(state.project, d), images: cImg.checked, skipDone: cDone.checked });
+    const name = safeName([state.project.title, d.name, 'crew'].filter(Boolean).join(' - ')) + '.html';
+    if (ok === 'share') {
+      try { await navigator.share({ files: [new File([html], name, { type: 'text/html' })], title: d.name }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    download(name, html, 'text/html;charset=utf-8');
   }
   const isImageFile = (f) => f && /^image\//.test(f.type);
 
@@ -1626,7 +1651,7 @@
       const f = inp.files[0];
       if (!f) return;
       const url = await sbImageFrom(f);
-      if (url) { shot[field] = url; ui.changed(); ui.sync(shot, field); }
+      if (url) { shot[field] = url; if (field === 'image') delete shot.photo; ui.changed(); ui.sync(shot, field); }
     });
     inp.click();
   }
@@ -1738,7 +1763,7 @@
       if (spot.card) {
         const shot = seq.shots.find((x) => x.id === spot.card.dataset.card);
         const url = await sbImageFrom(files[0]);
-        if (url) shot.image = url;
+        if (url) { shot.image = url; delete shot.photo; }
         first = files.slice(1);
         index = seq.shots.indexOf(shot) + 1;
         state.sbSel = { doc: d.id, seq: seq.id, shot: shot.id };
@@ -1770,7 +1795,7 @@
     const url = await sbImageFrom(item.getAsFile());
     if (!url) return;
     const f = sel.shot && sbFind(d, sel.shot);
-    if (f) f.shot.image = url;
+    if (f) { f.shot.image = url; delete f.shot.photo; }
     else sbAddShot(d, null, { image: url });
     markDirty();
     state.sbRefresh();
@@ -2016,8 +2041,9 @@
             h('button', { class: 'btn small', title: 'Take the picture with your phone or webcam, framed for this shot', onclick: () => sbViewfinder(d, shot.id) }, '📷'),
             h('button', { class: 'btn small', title: 'Place simple figures in the frame — no drawing needed', onclick: () => sbCompose(d, seq, shot, ui) }, shot.composed ? '🧍 Edit figures' : '🧍 Figures'),
             h('button', { class: 'btn small', onclick: () => sbDraw(d, shot, ui) }, shot.drawing ? '✏️ Edit drawing' : '✏️ Draw'),
-            shot.image ? h('button', { class: 'btn ghost small', onclick: () => { shot.image = ''; ui.changed(); ui.sync(shot, 'image'); } }, 'Remove picture') : null,
-            shot.drawing ? h('button', { class: 'btn ghost small', onclick: () => { shot.drawing = ''; ui.changed(); ui.sync(shot, 'drawing'); } }, 'Clear drawing') : null)),
+            shot.image ? h('button', { class: 'btn ghost small', onclick: () => { shot.image = ''; delete shot.photo; ui.changed(); ui.sync(shot, 'image'); } }, 'Remove picture') : null,
+            shot.drawing ? h('button', { class: 'btn ghost small', onclick: () => { shot.drawing = ''; ui.changed(); ui.sync(shot, 'drawing'); } }, 'Clear drawing') : null),
+          shot.image && shot.photo ? h('div', { class: 'sb-photoinfo' }, '📷 ' + SD.shots.photoText(shot.photo), shot.photo.lat != null ? h('a', { href: SD.shots.mapLink(shot.photo), target: '_blank', rel: 'noopener', title: 'Where the picture was taken' }, ' 📍 map') : null) : null),
         sec(h('label', { class: 'lbl' }, 'What do we see?'),
           sbField('textarea', shot, 'caption', ui, { class: 'input', rows: 4, placeholder: 'Action in this shot' }),
           h('div', { class: 'sb-grid2' },
@@ -2055,7 +2081,7 @@
           h('textarea', { class: 'input', rows: 2, value: seq.title, placeholder: 'Name this sequence', oninput: (e) => { seq.title = e.target.value; if (seq.sceneId) seq.customTitle = true; ui.changed(); const t = document.querySelector(`[data-seqhead="${seq.id}"] .sb-seq-name`); if (t) t.textContent = seq.title || 'Untitled sequence'; } }),
           scene && scene.el.synopsis ? h('p', { class: 'muted small' }, scene.el.synopsis) : null,
           h('p', { class: 'muted small' }, `${seq.shots.length} shots` + (secs ? ` · ${SD.formatSeconds(secs)}` : '') + (scene ? ` · ${SD.eighths(scene.lines)} pages of script` : ''))),
-        seq.branch ? sbCutscenePanel(d, seq, ui) : null,
+        ...(seq.branch ? [sbCutscenePanel(d, seq, ui)] : []),
         sec(h('div', { class: 'row-gap' },
           h('button', { class: 'btn small', onclick: () => { sbAddShot(d, seq); ui.full(); } }, '+ Shot'),
           h('button', { class: 'btn small', title: 'Add the usual shots for this kind of scene', onclick: (e) => sbCoverageMenu(e.currentTarget, d, seq, ui.full) }, '+ Coverage…'),
@@ -2188,6 +2214,8 @@
     let voices = prefs.voices !== false && !!window.speechSynthesis;
     let guideOn = prefs.guide !== false;
     let recording = null;
+    let anim = null; // the moving figures of the current shot
+    const ratio = SD.FRAME_RATIOS[d.ratio];
     const starts = SD.shots.timeline(list);
     const len = (x) => (+x.shot.duration || 3) * 1000;
     const savePrefs = () => { try { localStorage.setItem(ANIM_KEY, JSON.stringify({ voices, guide: guideOn })); } catch (e) { /* private mode */ } };
@@ -2225,17 +2253,21 @@
     };
     const show = () => {
       const x = list[at];
-      frame.replaceChildren(...sbFrameKids(x.shot, null), !x.shot.image && !x.shot.drawing && !x.shot.composed ? h('div', { class: 'sb-play-text' }, x.shot.caption || '—') : null);
-      info.replaceChildren(
+      const kids = sbFrameKids(x.shot, null);
+      anim = null;
+      if (SD.shots.isAnimated(x.shot)) { anim = h('div', { class: 'sb-drawing sb-anim' }); anim.innerHTML = SD.shots.animFrameSVG(x.shot, ratio, 0); kids[1] = anim; }
+      frame.replaceChildren(...kids.concat(!x.shot.image && !x.shot.drawing && !x.shot.composed ? h('div', { class: 'sb-play-text' }, x.shot.caption || '—') : null).filter(Boolean));
+      info.replaceChildren(...[
         h('div', { class: 'sb-play-line' }, h('strong', {}, x.no), ' ', x.seq.title, x.shot.shotType || x.shot.move ? h('span', { class: 'sb-play-meta' }, sbMeta(x.shot)) : null),
         x.shot.image || x.shot.drawing || x.shot.composed ? h('div', { class: 'sb-play-cap' }, x.shot.caption) : null,
-        x.shot.audio ? h('div', { class: 'sb-play-audio' }, '♪ ' + x.shot.audio) : null);
+        x.shot.audio ? h('div', { class: 'sb-play-audio' }, '♪ ' + x.shot.audio) : null].filter(Boolean));
       counter.textContent = `${at + 1} / ${list.length}`;
       if (playing) speak();
     };
     const tick = () => {
       const t = (performance.now() - startedAt) / len(list[at]);
       bar.firstChild.style.width = Math.min(100, t * 100) + '%';
+      if (anim) anim.innerHTML = SD.shots.animFrameSVG(list[at].shot, ratio, Math.min(1, t));
       if (t >= 1) {
         if (speaking && voices && !recording) return; // let the line finish
         if (at >= list.length - 1) { stop(); if (recording) recording.stop(); return; }
