@@ -4029,10 +4029,10 @@
     }, 0);
   }
 
-  // the top bar scrolls sideways on a phone, which would cut off its menus: pin them to the screen instead
+  // the top bar scrolls sideways on a phone and the sidebar clips what overflows it, which would cut off their menus: pin them to the screen instead
   function placeTopMenu(wrap, btn) {
     const m = wrap.querySelector(':scope > .dropdown-menu');
-    if (!m || !wrap.closest('.topbar')) return;
+    if (!m || !wrap.closest('.topbar, .sidebar')) return;
     const r = btn.getBoundingClientRect(), vw = window.innerWidth;
     m.classList.add('pinned');
     const w = Math.min(m.offsetWidth, vw - 16);
@@ -4129,6 +4129,7 @@
     });
 
     document.querySelector('.topbar').addEventListener('scroll', () => closeMenus(), { passive: true });
+    document.querySelector('.sidebar').addEventListener('scroll', (e) => { if (!e.target.closest || !e.target.closest('.dropdown-menu')) closeMenus(); }, { passive: true, capture: true });
     let menuW = window.innerWidth;
     window.addEventListener('resize', () => { if (window.innerWidth !== menuW && document.querySelector('.dropdown-menu.pinned')) closeMenus(); menuW = window.innerWidth; });
     $('#project-title').addEventListener('input', (e) => {
